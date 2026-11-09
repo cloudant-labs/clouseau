@@ -25,6 +25,8 @@ class IndexCleanupService(ctx: ServiceContext[ConfigurationArgs])(implicit adapt
 
   val logger = LoggerFactory.getLogger("clouseau.cleanup")
   val rootDir = new File(ctx.args.config.getString("clouseau.dir", "target/indexes"))
+  // cap the wait so a manager that dies mid-delete fails the call instead of hanging
+  private val DeleteCallTimeoutMs = 30000L
 
   override def handleInit(): Unit = {
     logger.debug(s"handleInit(capacity = ${adapter.capacity})")
@@ -64,13 +66,8 @@ class IndexCleanupService(ctx: ServiceContext[ConfigurationArgs])(implicit adapt
     val m = includePattern.matcher(fileOrDir.getAbsolutePath)
     if (m.find && !activeSigs.contains(m.group(1))) {
       logger.info("Removing unreachable index " + m.group)
-      call('main, ('delete, m.group)) match {
-        case 'ok =>
-          'ok
-        case ('error, 'not_found) =>
-          recursivelyDelete(fileOrDir, false)
-          fileOrDir.delete
-      }
+      // manager owns deletion now; don't delete here and race an open
+      call('main, ('delete, m.group), DeleteCallTimeoutMs)
     }
   }
 
