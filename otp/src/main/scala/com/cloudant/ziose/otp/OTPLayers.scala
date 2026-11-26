@@ -4,7 +4,7 @@ import zio.{&, TaskLayer}
 
 import com.cloudant.ziose.core.{Engine, EngineWorker, Node, ActorFactory}
 
-// TODO: I couldn't make it to work (tried in ClouseauEchoExperiment), so maybe we need to remove it.
+// TODO: I couldn't make it to work, so maybe we need to remove it.
 
 object OTPLayers {
   def liveEngineWorker(
