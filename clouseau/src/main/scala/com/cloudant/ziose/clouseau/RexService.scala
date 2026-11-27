@@ -45,11 +45,11 @@ import core.{ActorBuilder, ActorConstructor, ProcessContext}
 import core.Codec._
 import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
-class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter[_, _]) extends Service(ctx) {
+class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter) extends Service(ctx) {
   var ctrl: Option[ClouseauControl[_]] = None
 
   override def handleInit(): Unit = {
-    ctrl = Some(new ClouseauControl(adapter.ctx.asInstanceOf[ProcessContext].worker, ClouseauTypeFactory))
+    ctrl = Some(new ClouseauControl(adapter.ctx.worker, ClouseauTypeFactory))
   }
 
   override def handleCall(tag: (Pid, Any), msg: Any): Any = {
