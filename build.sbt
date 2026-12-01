@@ -152,7 +152,7 @@ lazy val commonSettings = Seq(
     "org.scala-lang"         % "scala-reflect"                     % "2.13.18",
     "org.tinylog"            % "tinylog-api"                       % "2.8.1",
     "org.tinylog"            % "tinylog-impl"                      % "2.8.1",
-    "com.typesafe"           % "config"                            % "1.4.9",
+    "com.typesafe"           % "config"                            % "1.4.10",
     "dev.zio"               %% "zio-test"                          % "2.1.27"    % Test,
     "dev.zio"               %% "zio-test-junit"                    % "2.1.27"    % Test,
     "com.github.sbt"         % "junit-interface"                   % "0.13.3"    % Test,
