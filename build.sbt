@@ -101,7 +101,7 @@ def handleOverride(classFileName: String) = {
 val commonMergeStrategy: String => sbtassembly.MergeStrategy = {
   case PathList(ps @ _*) if ps.last == "module-info.class" => MergeStrategy.discard
   case PathList("META-INF", "services", xs @ _*) if xs.last.contains("org.apache.lucene") =>
-    MergeStrategy.preferProject
+    MergeStrategy.concat
   case PathList("META-INF", "MANIFEST.MF")             => MergeStrategy.discard
   case PathList("META-INF", "LICENSE.txt")             => MergeStrategy.first
   case PathList("NOTICE", _*)                          => MergeStrategy.discard
