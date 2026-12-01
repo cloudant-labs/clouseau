@@ -26,6 +26,7 @@ lazy val luceneComponents = Seq(
   // the %% appends the version of scala used, and should be used for scala libraries;
   // the %%% is for scala-js (and scala native).
   "org.apache.lucene" % "lucene-core"              % vLucene,
+  "org.apache.lucene" % "lucene-backward-codecs"   % vLucene,
   "org.apache.lucene" % "lucene-grouping"          % vLucene,
   "org.apache.lucene" % "lucene-queryparser"       % vLucene,
   "org.apache.lucene" % "lucene-analysis-common"   % vLucene,
