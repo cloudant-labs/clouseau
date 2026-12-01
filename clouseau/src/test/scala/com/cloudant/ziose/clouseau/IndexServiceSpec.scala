@@ -364,6 +364,21 @@ class IndexServiceSpec extends JUnitRunnableSpec {
     )
   }
 
+  // The index manager sends ('close, 'lru) to the eldest index when it is over capacity. An index that
+  // served a call within lru_update_interval_msecs may still be in use by Dreyfus, so it waits.
+  def lruClose(config: ClouseauConfiguration, quietBeforeClose: Duration, shouldBeAliveSoonAfter: Boolean) = {
+    for {
+      index  <- startIndex(config, standardAnalyzer)
+      result <- update(index, "foo")
+      _      <- ZIO.sleep(quietBeforeClose)
+      _      <- index.send(adapter.fromScala(('close, 'lru)))
+      _      <- ZIO.sleep(500.milliseconds)
+      _      <- if (shouldBeAliveSoonAfter) assertAlive(index.id) else assertNotAlive(index.id)
+      _      <- ZIO.sleep(2000.milliseconds)
+      _      <- assertNotAlive(index.id)
+    } yield assertTrue(result.isDefined)
+  }
+
   val defaultConfig = ClouseauConfiguration()
 
   def isSearchable(value: String, q: String, options: AnalyzerOptions) = {
@@ -412,6 +427,12 @@ class IndexServiceSpec extends JUnitRunnableSpec {
             idle_check_interval_secs = 2
           )
         )
+      },
+      test("defer an LRU close while it is in use, then close") {
+        lruClose(ClouseauConfiguration(lru_update_interval_msecs = 2000), 0.milliseconds, true)
+      },
+      test("close at once on an LRU close when it has been quiet") {
+        lruClose(ClouseauConfiguration(lru_update_interval_msecs = 1000), 1200.milliseconds, false)
       },
       test("not be closed if there is any activity before two consecutive idle checks") {
         indexNotClosedAfterActivityBetweenTwoIdleChecks(
