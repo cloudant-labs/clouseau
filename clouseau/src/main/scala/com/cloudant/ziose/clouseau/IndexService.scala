@@ -122,6 +122,13 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
   val lruUpdateInterval = ctx.args.config.clouseau.lru_update_interval_msecs
   // Set initial default to be in the past so we don't miss first LRU update
   var lastLRUUpdate = Instant.now().minus(Duration.fromMillis(lruUpdateInterval * 2))
+  // The index manager evicts the least recently used index when it is over capacity, but it only
+  // learns about activity every lruUpdateInterval. Dreyfus holds this pid across the whole
+  // await/search/update sequence of a request, so closing an index that served a call within that
+  // interval fails requests that are still using it. Such an eviction waits until the index is quiet.
+  // Activity is stamped when a call finishes, and searches still running on other fibers count as busy.
+  @volatile var lastCallNanos = System.nanoTime()
+  var lruClosePending = false
 
   override def handleInit(): Unit = {
     logger.debug(s"handleInit(capacity = ${adapter.capacity})")
@@ -149,7 +156,11 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       lastLRUUpdate = now
       send('main, ('touch_lru, ctx.args.name))
     }
-    internalHandleCall(tag, msg)
+    try {
+      internalHandleCall(tag, msg)
+    } finally {
+      lastCallNanos = System.nanoTime()
+    }
   }
 
   // TODO the ClouseauTypeFactory should happen elsewhere
@@ -162,6 +173,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
                   val result = search(request)
                   Service.reply(tag, result)
                 } finally {
+                  lastCallNanos = System.nanoTime()
                   concurrentRequests.decrementAndGet()
                 }
           })
@@ -235,6 +247,11 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
   override def handleInfo(msg: Any) = msg match {
     case 'close =>
       exit(msg)
+    case ('close, 'lru) =>
+      closeForLRU()
+    case 'lru_close_retry =>
+      lruClosePending = false
+      closeForLRU()
     case ('close, reason) =>
       exit(reason)
     case ('close_if_idle) =>
@@ -267,6 +284,16 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       committing = false
       commitWaiters.foreach(w => Service.reply(w.tag, ('error, 'commit_failed)))
       exit('commit_failed)
+  }
+
+  private def closeForLRU(): Unit = {
+    val quietMs = if (concurrentRequests.get() > 0) 0L else (System.nanoTime() - lastCallNanos) / 1000000
+    if (quietMs >= lruUpdateInterval) {
+      exit('lru)
+    } else if (!lruClosePending) {
+      lruClosePending = true
+      sendAfter(self.pid, 'lru_close_retry, lruUpdateInterval - quietMs)
+    }
   }
 
   def countFields() = {
