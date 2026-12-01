@@ -3,7 +3,7 @@ name: Build & Test
 on:
   pull_request:
     branches:
-      - clouseau-4.x
+      - clouseau-4.1.x
     paths-ignore:
       - 'docs/**'
   workflow_dispatch:
