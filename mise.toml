@@ -16,7 +16,7 @@ jq = "1.8.2"
 python = "3.15.2"
 rebar = "3.28.0"
 # Sync version with "./project/build.properties"
-sbt = { version = "1.13.0", postinstall = """
+sbt = { version = "1.13.1", postinstall = """
 if [[ $OSTYPE == "darwin"* ]]; then
   sed -i "" "s/sbt.version=.*/sbt.version=$MISE_TOOL_VERSION/" ./project/build.properties
 else
