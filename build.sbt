@@ -148,7 +148,7 @@ lazy val commonSettings = Seq(
     "dev.zio"               %% "zio-metrics-connectors-micrometer" % "2.6.0",
     "dev.zio"               %% "zio-streams"                       % "2.1.27",
     "io.micrometer"          % "micrometer-registry-jmx"           % "1.17.2",
-    "com.github.pureconfig" %% "pureconfig"                        % "0.17.10",
+    "com.github.pureconfig" %% "pureconfig"                        % "0.17.11",
     "org.scala-lang"         % "scala-reflect"                     % "2.13.18",
     "org.tinylog"            % "tinylog-api"                       % "2.8.1",
     "org.tinylog"            % "tinylog-impl"                      % "2.8.1",
