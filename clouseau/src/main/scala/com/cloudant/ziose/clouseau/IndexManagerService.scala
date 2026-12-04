@@ -20,7 +20,7 @@ import java.util.HashMap
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.{ Map => JMap }
-import scala.collection.mutable.{ Map, Set }
+import scala.collection.mutable.Map
 import _root_.com.cloudant.ziose.scalang
 
 import scalang._
@@ -30,6 +30,17 @@ import java.util.HashSet
 import com.cloudant.ziose.core.{Address, ProcessContext, Codec}
 import com.cloudant.ziose.otp.OTPProcessContext
 import zio.ZIO
+
+// state of an index that is not open, either being opened or having its directory removed
+// opened indexes live in the lru; a path absent from both is idle
+sealed trait Pending
+// an open is in flight; waiters want the pid, pendingDeletes want it gone once it exists
+final case class Opening(waiters: List[((Pid, Any), Pid)], pendingDeletes: List[(Pid, Any)]) extends Pending
+// the directory is being removed; pendingDeletes get 'ok when it's gone, deferredOpens replay after
+final case class Deleting(
+  pendingDeletes: List[(Pid, Any)],
+  deferredOpens: Option[(AnalyzerOptions, List[((Pid, Any), Pid)])]
+) extends Pending
 
 class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter[_, _]) extends Service(ctx) with Instrumented {
 
@@ -142,13 +153,8 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
   val openTimer = metrics.timer("opens")
   val trackIndexATimes = ctx.args.clouseau.track_index_atimes
   val lru = new LRU(trackIndexAccesses = trackIndexATimes)
-  val waiters = Map[String, List[((Pid, Any), Pid)]]()
-  // deletes waiting on an in-flight open or directory delete
-  val pendingDeletes = Map[String, List[(Pid, Any)]]()
-  // paths whose directory is being removed on a forked fiber
-  val deleting = Set[String]()
-  // opens that came in during a delete, replayed once it finishes
-  val deferredOpens = Map[String, (AnalyzerOptions, List[((Pid, Any), Pid)])]()
+  // in-flight open/delete state per path; opened indexes live in the lru
+  val pending = Map[String, Pending]()
   val countLocksEnabled = ctx.args.clouseau.count_locks
   if (countLocksEnabled) {
     val lockClass = Class.forName("org.apache.lucene.store.NativeFSLock")
@@ -193,21 +199,15 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
         if (cachedPid != null) {
           lru.remove(cachedPid)
         }
-        if (deleting.contains(path)) {
-          // delete in flight for this path; hold the open until it finishes
-          val (opts, queued) = deferredOpens.get(path) match {
-            case Some((o, q)) => (o, q)
-            case None         => (options, Nil)
-          }
-          deferredOpens.put(path, (opts, (tag, peer) :: queued))
-        } else {
-          waiters.get(path) match {
-            case None =>
-              startOpen(path, options)
-              waiters.put(path, List((tag, peer)))
-            case Some(list) =>
-              waiters.put(path, (tag, peer) :: list)
-          }
+        pending.get(path) match {
+          case Some(opening: Opening) =>
+            pending.put(path, opening.copy(waiters = (tag, peer) :: opening.waiters))
+          case Some(deleting: Deleting) =>
+            // delete in flight for this path; hold the open until it finishes
+            val (deferredOptions, queuedOpens) = deleting.deferredOpens.getOrElse((options, Nil))
+            pending.put(path, deleting.copy(deferredOpens = Some((deferredOptions, (tag, peer) :: queuedOpens))))
+          case None =>
+            startOpen(path, options, List((tag, peer)))
         }
         'noreply
       }
@@ -216,16 +216,18 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
     case DeleteDocMsg(path: String) =>
       lru.get(path) match {
         case null =>
-          if (waiters.contains(path) || deleting.contains(path)) {
-            // open or delete already in flight; defer the reply, don't report not_found
-            pendingDeletes.put(path, tag :: pendingDeletes.getOrElse(path, Nil))
-            'noreply
-          } else {
-            // nothing in flight; remove the directory and reply when it's gone
-            startDelete(path)
-            pendingDeletes.put(path, List(tag))
-            'noreply
+          pending.get(path) match {
+            case Some(opening: Opening) =>
+              // open in flight; defer the reply, don't report not_found
+              pending.put(path, opening.copy(pendingDeletes = tag :: opening.pendingDeletes))
+            case Some(deleting: Deleting) =>
+              // delete already in flight; reply 'ok once it finishes
+              pending.put(path, deleting.copy(pendingDeletes = tag :: deleting.pendingDeletes))
+            case None =>
+              // nothing in flight; remove the directory and reply when it's gone
+              startDelete(path, List(tag))
           }
+          'noreply
         case pid: Pid =>
           pid ! 'delete
           'ok
@@ -253,36 +255,45 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
     case ('open_ok, path: String, pid: Pid) =>
       lru.put(path, pid)
       monitor(pid)
-      waiters.remove(path) match {
-        case Some(list) =>
-          for ((tag, peer) <- list) {
+      pending.get(path) match {
+        case Some(opening: Opening) =>
+          pending.remove(path)
+          for ((tag, peer) <- opening.waiters) {
             node.link(peer, pid)
             Service.reply(tag, ('ok, pid))
           }
-        case None => ()
+          // a delete arrived during the open; the index exists now, so let it delete itself
+          if (opening.pendingDeletes.nonEmpty) {
+            pid ! 'delete
+            for (tag <- opening.pendingDeletes) Service.reply(tag, 'ok)
+          }
+        case other =>
+          logger.warn(s"unexpected open_ok for $path in state $other")
       }
-      // delete arrived during the open; index exists now, let it delete itself
-      applyPendingDeletes(path, pid ! 'delete)
       'noreply
     case ('open_error, path: String, error: Any) =>
-      replyAll(path, error)
-      // open failed; if a delete was waiting, clean up the partial directory
-      if (pendingDeletes.contains(path)) {
-        startDelete(path)
+      pending.get(path) match {
+        case Some(opening: Opening) =>
+          pending.remove(path)
+          for ((tag, _) <- opening.waiters) Service.reply(tag, error)
+          // open failed; if a delete was waiting, clean up the partial directory
+          if (opening.pendingDeletes.nonEmpty) startDelete(path, opening.pendingDeletes)
+        case other =>
+          logger.warn(s"unexpected open_error for $path in state $other")
       }
       'noreply
     case ('delete_done, path: String) =>
-      deleting.remove(path)
-      pendingDeletes.remove(path) match {
-        case Some(tags) => for (tag <- tags) Service.reply(tag, 'ok)
-        case None       => ()
-      }
-      // deferred opens can run now
-      deferredOpens.remove(path) match {
-        case Some((options, list)) =>
-          startOpen(path, options)
-          waiters.put(path, list)
-        case None => ()
+      pending.get(path) match {
+        case Some(deleting: Deleting) =>
+          pending.remove(path)
+          for (tag <- deleting.pendingDeletes) Service.reply(tag, 'ok)
+          // deferred opens can run now
+          deleting.deferredOpens match {
+            case Some((options, deferredWaiters)) => startOpen(path, options, deferredWaiters)
+            case None                             => ()
+          }
+        case other =>
+          logger.warn(s"unexpected delete_done for $path in state $other")
       }
       'noreply
     case ('touch_lru, path: String) =>
@@ -324,29 +335,8 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
     }
   }
 
-  private def replyAll(path: String, msg: Any) = {
-    waiters.remove(path) match {
-      case Some(list) =>
-        for ((tag, _) <- list) {
-          Service.reply(tag, msg)
-        }
-      case None =>
-        'ok
-    }
-  }
-
-  // reply 'ok to deletes we held while the open was in flight
-  private def applyPendingDeletes(path: String, delete: => Unit): Unit = {
-    pendingDeletes.remove(path) match {
-      case Some(tags) =>
-        delete
-        for (tag <- tags) Service.reply(tag, 'ok)
-      case None => ()
-    }
-  }
-
-  // fork the open, report the result back as a message
-  private def startOpen(path: String, options: AnalyzerOptions): Unit = {
+  // fork the open and record the waiters so their replies go out when it reports back
+  private def startOpen(path: String, options: AnalyzerOptions, waiters: List[((Pid, Any), Pid)]): Unit = {
     val cnode = node.asInstanceOf[ClouseauNode]
     val managerPid = Pid.toScala(self.pid)
     val effect = for {
@@ -361,20 +351,21 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
       }
     } yield ()
     adapter.forkScoped(effect).unsafeRunWith(cnode.runtime)
+    pending.put(path, Opening(waiters, Nil))
   }
 
   // remove the directory on a forked fiber so the manager never blocks on IO
-  private def startDelete(path: String): Unit = {
+  private def startDelete(path: String, pendingDeletes: List[(Pid, Any)]): Unit = {
     val cnode = node.asInstanceOf[ClouseauNode]
     val managerPid = Pid.toScala(self.pid)
-    // always report completion so the path can't get stuck in deleting
+    // always report completion so the path can't get stuck deleting
     val effect = ZIO
       .attemptBlocking(recursivelyDelete(new File(rootDir, path)))
       .ignore
       .ensuring(sendZIO(managerPid, ('delete_done, path)).ignore)
     adapter.forkScoped(effect).unsafeRunWith(cnode.runtime)
-    // add after the fork; the single-threaded manager can't see delete_done until this returns
-    deleting.add(path)
+    // record after the fork; the single-threaded manager can't see delete_done until this returns
+    pending.put(path, Deleting(pendingDeletes, None))
   }
 
   private def recursivelyDelete(fileOrDir: File): Unit = {
