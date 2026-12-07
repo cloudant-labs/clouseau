@@ -30,7 +30,7 @@ class ProcessInfoSpec extends JUnitRunnableSpec with ZioSupport {
   val WAIT = 500.milliseconds
 
   private def actorOf(handle: TestServiceHandle) =
-    handle.actor.asInstanceOf[core.AddressableActor[_ <: core.Actor, _ <: core.ProcessContext]]
+    handle.actor
 
   val suiteSpec: Spec[Any, Throwable] =
     suite("process info of terminated actors")(

@@ -7,8 +7,18 @@ import org.junit.runner.RunWith
 import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import zio.test.Assertion._
-import com.cloudant.ziose.core
-import com.cloudant.ziose.core.ZioSupport
+import com.cloudant.ziose.core.{
+  ActorBuilder,
+  ActorFactory,
+  AddressableActor,
+  Codec,
+  EngineWorker,
+  Name,
+  Node,
+  PID,
+  ProcessContext,
+  ZioSupport
+}
 import com.cloudant.ziose.scalang.{Adapter, Pid, PidSend, SNode, Service, ServiceContext}
 import zio.test._
 import zio.test.TestAspect
@@ -47,74 +57,72 @@ class SendEveryService(ctx: ServiceContext[None.type])(implicit adapter: Adapter
   }
 }
 
-private object SendEveryService extends core.ActorConstructor[SendEveryService] {
+private object SendEveryService {
   private def make(
     node: SNode,
     name: String,
     service_context: ServiceContext[None.type]
-  ): core.ActorBuilder.Builder[SendEveryService, core.ActorBuilder.State.Spawnable] = {
-    def maker[PContext <: core.ProcessContext](process_context: PContext): SendEveryService = {
+  ): ActorBuilder.Builder[ActorBuilder.State.Spawnable] = {
+    def maker(process_context: ProcessContext): SendEveryService = {
       new SendEveryService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
-    core
-      .ActorBuilder()
+    ActorBuilder()
       // TODO get capacity from config
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def startZIO(
     node: SNode,
     name: String
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = {
     val ctx: ServiceContext[None.type] = {
       new ServiceContext[None.type] {
         val args: None.type = None
       }
     }
 
-    node.spawnServiceZIO[SendEveryService, None.type](make(node, name, ctx))
+    node.spawnServiceZIO(make(node, name, ctx))
   }
 
-  def history(actor: core.AddressableActor[_, _]): ZIO[core.Node, _ <: core.Node.Error, Option[List[Any]]] = {
+  def history(actor: AddressableActor): ZIO[Node, _ <: Node.Error, Option[List[Any]]] = {
     actor
-      .doTestCallTimeout(core.Codec.EAtom("collect"), 3.seconds)
+      .doTestCallTimeout(Codec.EAtom("collect"), 3.seconds)
       .delay(100.millis)
       .repeatUntil(_.isSuccess)
-      .map(result => core.Codec.toScala(result.payload.get).asInstanceOf[List[Any]])
+      .map(result => Codec.toScala(result.payload.get).asInstanceOf[List[Any]])
       .timeout(3.seconds)
   }
 
   def waitNEvents(
-    actor: core.AddressableActor[_, _],
+    actor: AddressableActor,
     n: Int
-  ): ZIO[core.Node, _ <: core.Node.Error, Option[List[Any]]] = {
+  ): ZIO[Node, _ <: Node.Error, Option[List[Any]]] = {
     history(actor)
       .repeatUntil(h => h.isDefined && h.get.length >= n)
       .timeout(3.seconds)
       .map(_.flatten)
   }
 
-  def getCounter(actor: core.AddressableActor[_, _]) = {
-    val payload = core.Codec.EAtom("counter")
+  def getCounter(actor: AddressableActor) = {
+    val payload = Codec.EAtom("counter")
     actor
       .doTestCallTimeout(payload, 3.seconds)
-      .map(response => core.Codec.toScala(response.payload.get))
+      .map(response => Codec.toScala(response.payload.get))
       .asInstanceOf[UIO[Int]]
   }
 
-  def startCounting(actor: core.AddressableActor[_, _]) = {
-    val payload = core.Codec.ETuple(core.Codec.EAtom("start"), core.Codec.ENumber(1))
+  def startCounting(actor: AddressableActor) = {
+    val payload = Codec.ETuple(Codec.EAtom("start"), Codec.ENumber(1))
     actor
       .doTestCallTimeout(payload, 3.seconds)
       .unit
   }
 
-  def killActor(actor: core.AddressableActor[_, _]) = {
-    val payload = core.Codec.EAtom("kill")
+  def killActor(actor: AddressableActor) = {
+    val payload = Codec.EAtom("kill")
     actor
       .doTestCallTimeout(payload, 3.seconds)
       .unit
@@ -123,7 +131,7 @@ private object SendEveryService extends core.ActorConstructor[SendEveryService] 
 
 @RunWith(classOf[ZTestJUnitRunner])
 class SendEverySpec extends JUnitRunnableSpec with ZioSupport {
-  def dummyCaller(actorName: String) = core.Name(core.Codec.EAtom("test"), 1, Symbol(actorName))
+  def dummyCaller(actorName: String) = Name(Codec.EAtom("test"), 1, Symbol(actorName))
   val TIMEOUT_SUITE                  = 5.minutes
   val TIMEOUT_TEST                   = 2.seconds
   val WAIT_DURATION                  = 500.milliseconds
@@ -147,10 +155,10 @@ class SendEverySpec extends JUnitRunnableSpec with ZioSupport {
           counterBefore <- SendEveryService.getCounter(actor)
           _             <- ZIO.succeed(
             node.spawn(process => {
-              implicit def pid2sendable(pid: core.PID): PidSend = new PidSend(pid, process)
+              implicit def pid2sendable(pid: PID): PidSend = new PidSend(pid, process)
 
-              val actorPID: core.PID = actor.self
-              actorPID ! core.Codec.EAtom("increment")
+              val actorPID: PID = actor.self
+              actorPID ! Codec.EAtom("increment")
             })
           )
           _            <- SendEveryService.waitNEvents(actor, 2)
@@ -235,10 +243,10 @@ class SendEverySpec extends JUnitRunnableSpec with ZioSupport {
           node  <- Utils.clouseauNode
           actor <- SendEveryService.startZIO(node, "SendEveryHandleInfoSuite.SendIncrement")
           _     <- ZIO.succeed(node.spawn(process => {
-            implicit def pid2sendable(pid: core.PID): PidSend = new PidSend(pid, process)
+            implicit def pid2sendable(pid: PID): PidSend = new PidSend(pid, process)
 
-            val actorPID: core.PID = actor.self
-            actorPID ! core.Codec.EAtom("increment")
+            val actorPID: PID = actor.self
+            actorPID ! Codec.EAtom("increment")
           }))
           history <- SendEveryService
             .history(actor)

@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import com.cloudant.ziose.core
-import com.cloudant.ziose.core.ZioSupport
+import com.cloudant.ziose.core.{ProcessContext, ZioSupport}
 import com.cloudant.ziose.scalang.{Adapter, Pid, PidSend, Reference, SNode, Service, ServiceContext}
 import zio.test._
 import zio.test.Assertion._
@@ -61,13 +61,13 @@ class MonitorService(ctx: ServiceContext[None.type])(implicit adapter: Adapter) 
   }
 }
 
-private object MonitorService extends core.ActorConstructor[MonitorService] {
+private object MonitorService {
   private def make(
     node: SNode,
     name: String,
     service_context: ServiceContext[None.type]
-  ): core.ActorBuilder.Builder[MonitorService, core.ActorBuilder.State.Spawnable] = {
-    def maker[PContext <: core.ProcessContext](process_context: PContext): MonitorService = {
+  ): core.ActorBuilder.Builder[core.ActorBuilder.State.Spawnable] = {
+    def maker(process_context: ProcessContext): MonitorService = {
       new MonitorService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -77,21 +77,20 @@ private object MonitorService extends core.ActorConstructor[MonitorService] {
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def startZIO(
     node: SNode,
     name: String
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor] = {
     val ctx: ServiceContext[None.type] = {
       new ServiceContext[None.type] { val args: None.type = None }
     }
-    node.spawnServiceZIO[MonitorService, None.type](make(node, name, ctx))
+    node.spawnServiceZIO(make(node, name, ctx))
   }
 
   def monitor(
-    actor: core.AddressableActor[_, _],
+    actor: core.AddressableActor,
     target: core.Codec.ETerm
   ): ZIO[core.Node, _ <: core.Node.Error, Either[Symbol, Reference]] = for {
     result <- actor
@@ -108,7 +107,7 @@ private object MonitorService extends core.ActorConstructor[MonitorService] {
   })
 
   def demonitor(
-    actor: core.AddressableActor[_, _],
+    actor: core.AddressableActor,
     ref: Reference
   ): ZIO[core.Node, _ <: core.Node.Error, Symbol] = {
     actor
@@ -121,7 +120,7 @@ private object MonitorService extends core.ActorConstructor[MonitorService] {
   }
 
   def linkShared(
-    actor: core.AddressableActor[_, _],
+    actor: core.AddressableActor,
     action: String,
     pid: core.Codec.EPid
   ): ZIO[core.Node, _ <: core.Node.Error, Symbol] = for {
@@ -137,10 +136,10 @@ private object MonitorService extends core.ActorConstructor[MonitorService] {
     case _                 => Symbol("unknown")
   })
 
-  def link(actor: core.AddressableActor[_, _], pid: core.Codec.EPid)   = linkShared(actor, "link", pid)
-  def unlink(actor: core.AddressableActor[_, _], pid: core.Codec.EPid) = linkShared(actor, "unlink", pid)
+  def link(actor: core.AddressableActor, pid: core.Codec.EPid)   = linkShared(actor, "link", pid)
+  def unlink(actor: core.AddressableActor, pid: core.Codec.EPid) = linkShared(actor, "unlink", pid)
 
-  def history(actor: core.AddressableActor[_, _]) = {
+  def history(actor: core.AddressableActor) = {
     def toScala(term: core.Codec.ETerm): Option[Any] = term match {
       case ref: core.Codec.ERef => Some(Reference.toScala(ref))
       case pid: core.Codec.EPid => Some(Pid.toScala(pid))
@@ -170,7 +169,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
         for {
           node   <- Utils.clouseauNode
           handle <- TestService.start(node, "echo")
-        } yield assertTrue(handle.actor.isInstanceOf[core.AddressableActor[_, _]])
+        } yield assertTrue(handle.actor.isInstanceOf[core.AddressableActor])
       )
     ).provideLayer(Utils.testEnvironment(1, 1, "serviceSpawn")) @@ TestAspect.withLiveClock
   }
@@ -185,7 +184,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
           actor    <- TestService.start(node, "ServiceCommunication.Call")
           coreNode <- ZIO.service[core.Node]
           ref      <- coreNode.makeRef()
-          ctx     = actor.ctx.asInstanceOf[core.ProcessContext]
+          ctx     = actor.ctx
           payload = core.Codec.ETuple(core.Codec.EAtom("echo"), core.Codec.EAtom("something"))
           callMsg = core.MessageEnvelope
             .makeCall(
@@ -210,7 +209,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
           actor    <- TestService.start(node, "ServiceCommunication.Call")
           coreNode <- ZIO.service[core.Node]
           ref      <- coreNode.makeRef()
-          ctx     = actor.ctx.asInstanceOf[core.ProcessContext]
+          ctx     = actor.ctx
           payload = core.Codec.ETuple(core.Codec.EAtom("echo"), core.Codec.EAtom("something"))
           callMsg = core.MessageEnvelope
             .makeCall(

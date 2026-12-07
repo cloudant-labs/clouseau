@@ -49,7 +49,7 @@ case class ProcessInfo(
 }
 
 object ProcessInfo {
-  def from(actor: AddressableActor[_ <: Actor, _ <: ProcessContext]): UIO[ProcessInfo] = for {
+  def from(actor: AddressableActor): UIO[ProcessInfo] = for {
     queueLength <- actor.messageQueueLength()
   } yield ProcessInfo(actor.self, actor.name.map(Symbol(_)), actor.getTags, queueLength)
 
@@ -64,7 +64,7 @@ object ProcessInfo {
    * supervisor restarts the manager with an empty index cache, so indexes opened before the crash
    * are no longer tracked and are not evicted by `max_indexes_open`.
    */
-  def fromOption(actor: AddressableActor[_ <: Actor, _ <: ProcessContext]): UIO[Option[ProcessInfo]] =
+  def fromOption(actor: AddressableActor): UIO[Option[ProcessInfo]] =
     from(actor).asSome.catchAllCause { cause =>
       if (cause.isInterruptedOnly) ZIO.none else ZIO.refailCause(cause)
     }

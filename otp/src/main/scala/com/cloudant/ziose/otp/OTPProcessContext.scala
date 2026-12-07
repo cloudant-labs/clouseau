@@ -9,7 +9,6 @@ import com.ericsson.otp.erlang.OtpMbox
 import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.core.Engine
 import com.cloudant.ziose.core.ActorBuilder
-import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.Codec
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.PID
@@ -380,7 +379,7 @@ object OTPProcessContext {
     def withNodeName(nodeName: Symbol): Builder[S with State.NodeName] = {
       this.copy(nodeName = Some(nodeName))
     }
-    def withBuilder[A <: Actor](builder: ActorBuilder.Sealed[A]): Builder[S with State.Builder] = {
+    def withBuilder(builder: ActorBuilder.Sealed): Builder[S with State.Builder] = {
       if (builder.capacity.nonEmpty) {
         this.copy(capacity = builder.capacity, name = builder.name)
       } else {

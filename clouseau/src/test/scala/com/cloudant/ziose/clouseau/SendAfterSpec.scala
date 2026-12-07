@@ -8,7 +8,7 @@ import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import zio.test.Assertion._
 
-import com.cloudant.ziose.core
+import com.cloudant.ziose.core.{ActorBuilder, ActorFactory, AddressableActor, Codec, EngineWorker, Node, ProcessContext}
 import com.cloudant.ziose.scalang.{Adapter, Pid, Service, ServiceContext, SNode}
 import zio.test._
 import zio.test.TestAspect
@@ -37,52 +37,50 @@ class SendAfterService(ctx: ServiceContext[None.type])(implicit adapter: Adapter
   }
 }
 
-private object SendAfterService extends core.ActorConstructor[SendAfterService] {
+private object SendAfterService {
   private def make(
     node: SNode,
     name: String,
     service_context: ServiceContext[None.type]
-  ): core.ActorBuilder.Builder[SendAfterService, core.ActorBuilder.State.Spawnable] = {
-    def maker[PContext <: core.ProcessContext](process_context: PContext): SendAfterService = {
+  ): ActorBuilder.Builder[ActorBuilder.State.Spawnable] = {
+    def maker(process_context: ProcessContext): SendAfterService = {
       new SendAfterService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
-    core
-      .ActorBuilder()
+    ActorBuilder()
       // TODO get capacity from config
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def startZIO(
     node: SNode,
     name: String
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = {
     val ctx: ServiceContext[None.type] = {
       new ServiceContext[None.type] {
         val args: None.type = None
       }
     }
 
-    node.spawnServiceZIO[SendAfterService, None.type](make(node, name, ctx))
+    node.spawnServiceZIO(make(node, name, ctx))
   }
 
   def history(
-    actor: core.AddressableActor[_, _],
+    actor: AddressableActor,
     duration: Duration
-  ): ZIO[core.Node, _ <: core.Node.Error, Option[List[Any]]] = {
+  ): ZIO[Node, _ <: Node.Error, Option[List[Any]]] = {
     actor
-      .doTestCallTimeout(core.Codec.EAtom("collect"), 3.seconds)
+      .doTestCallTimeout(Codec.EAtom("collect"), 3.seconds)
       .delay(duration)
       .repeatUntil(_.isSuccess)
-      .map(result => core.Codec.toScala(result.payload.get).asInstanceOf[List[Any]])
+      .map(result => Codec.toScala(result.payload.get).asInstanceOf[List[Any]])
       .timeout(3.seconds)
   }
 
-  def scheduleNotificationAfter(actor: core.AddressableActor[_, _], delay: Duration) = {
-    val payload = core.Codec.ETuple(core.Codec.EAtom("after"), core.Codec.ENumber(delay.toMillis))
+  def scheduleNotificationAfter(actor: AddressableActor, delay: Duration) = {
+    val payload = Codec.ETuple(Codec.EAtom("after"), Codec.ENumber(delay.toMillis))
     actor
       .doTestCallTimeout(payload, 3.seconds)
       .unit

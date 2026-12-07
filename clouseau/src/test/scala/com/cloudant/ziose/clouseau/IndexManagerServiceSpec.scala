@@ -53,13 +53,13 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
       worker <- ZIO.service[EngineWorker]
       cfg    <- Utils.defaultConfig
       val ctx = new ServiceContext[Configuration] { val args: Configuration = cfg }
-      service <- node.spawnServiceZIO[IndexManagerService, Configuration](
+      service <- node.spawnServiceZIO(
         IndexManagerServiceBuilder.make(node, ctx)
       )
     } yield service
   }
 
-  def callIndexManager(manager: AddressableActor[_, _], msg: Any) = {
+  def callIndexManager(manager: AddressableActor, msg: Any) = {
     for {
       result <- manager
         .doTestCallTimeout(adapter.fromScala(msg), 3.seconds)
@@ -70,7 +70,7 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
     } yield result
   }
 
-  def stopIndexManager(manager: AddressableActor[_, _]) = {
+  def stopIndexManager(manager: AddressableActor) = {
     for {
       _ <- callIndexManager(manager, 'close_lru)
       _ <- manager.exit(adapter.fromScala('normal))
@@ -78,8 +78,8 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
   }
 
   def openIndex(
-    manager: AddressableActor[_, _],
-    peer: AddressableActor[_, _],
+    manager: AddressableActor,
+    peer: AddressableActor,
     path: String,
     options: AnalyzerOptions
   ) = {
@@ -117,7 +117,7 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
     } yield peer.actor
   }
 
-  def stopActor(actor: AddressableActor[_, _]) = {
+  def stopActor(actor: AddressableActor) = {
     for {
       _ <- actor.exit(adapter.fromScala('normal))
     } yield ()

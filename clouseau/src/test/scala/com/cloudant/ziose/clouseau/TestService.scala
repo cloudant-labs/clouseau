@@ -1,10 +1,9 @@
 package com.cloudant.ziose.clouseau
 
 import com.cloudant.ziose.macros.CheckEnv
-import com.cloudant.ziose.{core, scalang}
-import core.ActorBuilder.State
-import core.{ActorBuilder, ActorConstructor, Codec, ProcessContext}
-import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
+import com.cloudant.ziose.core.ActorBuilder.State
+import com.cloudant.ziose.core.{ActorBuilder, ActorFactory, AddressableActor, Codec, EngineWorker, Node, ProcessContext}
+import com.cloudant.ziose.scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -14,18 +13,18 @@ import java.util.concurrent.TimeoutException
 case class TestServiceArgs(terminate: Queue[Unit])
 
 case class TestServiceHandle(
-  actor: core.AddressableActor[TestService, _],
+  actor: AddressableActor,
   terminate: Queue[Unit]
 ) {
-  val TERMINATION_TIMEOUT                                        = 2.seconds
-  val self                                                       = actor.self
-  val id                                                         = actor.id
-  val ctx                                                        = actor.ctx
-  def doTestCall(payload: Codec.ETerm)                           = actor.doTestCall(payload)
-  def doTestCallTimeout(payload: Codec.ETerm, timeout: Duration) = actor.doTestCallTimeout(payload, timeout)
-  def sendTestCall(payload: Codec.ETerm)                         = actor.sendTestCall(payload)
-  def exit(reason: Codec.ETerm): UIO[Unit]                       = actor.exit(reason)
-  def stopWithReason(reason: Any): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  val TERMINATION_TIMEOUT                                                    = 2.seconds
+  val self                                                                   = actor.self
+  val id                                                                     = actor.id
+  val ctx                                                                    = actor.ctx
+  def doTestCall(payload: Codec.ETerm)                                       = actor.doTestCall(payload)
+  def doTestCallTimeout(payload: Codec.ETerm, timeout: Duration)             = actor.doTestCallTimeout(payload, timeout)
+  def sendTestCall(payload: Codec.ETerm)                                     = actor.sendTestCall(payload)
+  def exit(reason: Codec.ETerm): UIO[Unit]                                   = actor.exit(reason)
+  def stopWithReason(reason: Any): ZIO[Node & EngineWorker, Throwable, Unit] = {
     actor.sendTestCall(Codec.fromScala((Symbol("stop"), reason))) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)
@@ -33,7 +32,7 @@ case class TestServiceHandle(
         .unit
   }
 
-  def crashWithReason(reason: String): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  def crashWithReason(reason: String): ZIO[Node & EngineWorker, Throwable, Unit] = {
     actor.sendTestCall(Codec.fromScala((Symbol("crashWithReason"), reason))) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)
@@ -41,7 +40,7 @@ case class TestServiceHandle(
         .unit
   }
 
-  def exitWithReason(reason: String): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  def exitWithReason(reason: String): ZIO[Node & EngineWorker, Throwable, Unit] = {
     actor.exit(Codec.fromScala(reason)) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)
@@ -109,7 +108,7 @@ class TestService(ctx: ServiceContext[TestServiceArgs])(implicit adapter: Adapte
         logger.warn(s"Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, _ctx: PContext) = {
+  override def onTermination(reason: Codec.ETerm, _ctx: ProcessContext) = {
     val reasonId = reason.getClass.getSimpleName
     reason match {
       case binary: Codec.EBinary =>
@@ -136,7 +135,7 @@ class TestService(ctx: ServiceContext[TestServiceArgs])(implicit adapter: Adapte
   )
 }
 
-private object TestService extends ActorConstructor[TestService] {
+private object TestService {
   val TIMEOUT = 2.seconds
   val logger  = LoggerFactory.getLogger("clouseau.TestServiceBuilder")
 
@@ -144,8 +143,8 @@ private object TestService extends ActorConstructor[TestService] {
     node: SNode,
     service_context: ServiceContext[TestServiceArgs],
     name: String
-  ): ActorBuilder.Builder[TestService, State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): TestService = {
+  ): ActorBuilder.Builder[State.Spawnable] = {
+    def maker(process_context: ProcessContext): TestService = {
       new TestService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -154,20 +153,19 @@ private object TestService extends ActorConstructor[TestService] {
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def start(
     node: SNode,
     name: String
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, TestServiceHandle] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, TestServiceHandle] = {
     def ctx(channel: Queue[Unit]): ServiceContext[TestServiceArgs] = {
       new ServiceContext[TestServiceArgs] { val args: TestServiceArgs = TestServiceArgs(channel) }
     }
     for {
       terminateChannel <- Queue.bounded[Unit](1)
-      actor            <- node.spawnServiceZIO[TestService, TestServiceArgs](make(node, ctx(terminateChannel), name))
-    } yield TestServiceHandle(actor.asInstanceOf[core.AddressableActor[TestService, _]], terminateChannel)
+      actor            <- node.spawnServiceZIO(make(node, ctx(terminateChannel), name))
+    } yield TestServiceHandle(actor, terminateChannel)
   }
 
 }

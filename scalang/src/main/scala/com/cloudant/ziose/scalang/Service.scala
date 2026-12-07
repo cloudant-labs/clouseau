@@ -271,13 +271,13 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
     sendAfterCommon(sendZIO(dest, Pid.toScala(self.pid), msg), delay)
   }
 
-  def onInit[PContext <: ProcessContext](_ctx: PContext): Task[_ <: ActorResult] = {
+  override def onInit(_ctx: ProcessContext): Task[_ <: ActorResult] = {
     ZIO.succeed(handleInit()).as(ActorResult.Continue())
   }
 
-  def onMessage[PContext <: ProcessContext](
+  override def onMessage(
     event: MessageEnvelope,
-    ctx: PContext
+    ctx: ProcessContext
   )(implicit trace: Trace): Task[_ <: ActorResult] = {
     event.getPayload match {
       case None        => ZIO.succeed(handleMessage(())).as(ActorResult.Continue())
@@ -285,9 +285,9 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
     }
   }
 
-  def onTermination[PContext <: ProcessContext](reason: ETerm, ctx: PContext): UIO[Unit] = {
+  override def onTermination(reason: ETerm, ctx: ProcessContext): UIO[Unit] = {
     ZIO.logError(s"${getClass.toString} did not define a onTermination function.")
-    ZIO.succeed(())
+    ZIO.unit
   }
 
   override def handleInit()            = ()
@@ -331,7 +331,7 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
   )
 }
 
-trait ServiceContext[A <: Product] {
+trait ServiceContext[A] {
   def args: A
 }
 
@@ -375,9 +375,7 @@ class DestSend(to: (Symbol, Symbol), from: Pid, proc: Process) {
   )
 }
 
-class Service[A <: Product](ctx: ServiceContext[A])(implicit adapter: Adapter)
-    extends Process()(adapter)
-    with ZioSupport {
+class Service[A](ctx: ServiceContext[A])(implicit adapter: Adapter) extends Process()(adapter) with ZioSupport {
   def metricsRegistry = adapter.node.metricsRegistry
 
   val metrics              = MetricsGroup(getClass, metricsRegistry)
@@ -404,9 +402,9 @@ class Service[A <: Product](ctx: ServiceContext[A])(implicit adapter: Adapter)
     throw HandleInfoUndefined(getClass.toString)
   }
 
-  override def onMessage[PContext <: ProcessContext](
+  override def onMessage(
     event: MessageEnvelope,
-    ctx: PContext
+    ctx: ProcessContext
   )(implicit trace: Trace): ZIO[Any, Throwable, _ <: ActorResult] = {
     event match {
       case msg: MessageEnvelope.Call =>
