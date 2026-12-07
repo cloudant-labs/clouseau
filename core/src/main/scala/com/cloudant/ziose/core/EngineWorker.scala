@@ -18,8 +18,8 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
     exchange.remove(addr)
   }
   def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
+    builder: ActorBuilder.Sealed
+  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor]
   def kind: URIO[EngineWorker, String]
   def shutdown(implicit trace: Trace): UIO[Unit]                         = exchange.shutdown
   def forward(msg: MessageEnvelope)(implicit trace: Trace): UIO[Boolean] = exchange.forward(msg)
@@ -46,7 +46,7 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
     var acc = TopK[ProcessInfo, Long](10)
     exchange.foreachZIO(it => {
       // we know our exchange holds AddressableActor instances
-      val actor = it.asInstanceOf[AddressableActor[A, _ <: ProcessContext]]
+      val actor = it.asInstanceOf[AddressableActor]
       for {
         info <- ProcessInfo.fromOption(actor)
         _ = info.foreach(i => acc.add(i, valueFun(i)))
@@ -64,7 +64,7 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
     var acc = TopK[ActorMeterInfo, Double](10)
     exchange.foreachZIO(it => {
       // we know our exchange holds AddressableActor instances
-      val actor  = it.asInstanceOf[AddressableActor[A, _ <: ProcessContext]]
+      val actor  = it.asInstanceOf[AddressableActor]
       val search = query.select(actor)
       val value  = query.run(search)
       for {
@@ -81,8 +81,8 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
 
 object EngineWorker {
   def spawn[A <: Actor: Tag](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[EngineWorker & Node, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+    builder: ActorBuilder.Sealed
+  ): ZIO[EngineWorker & Node, _ <: Node.Error, AddressableActor] = {
     ZIO.serviceWithZIO[EngineWorker](_.spawn(builder))
   }
   def kind[C <: ProcessContext: Tag]: URIO[EngineWorker, String] = {

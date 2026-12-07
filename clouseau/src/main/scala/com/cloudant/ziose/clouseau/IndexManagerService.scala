@@ -179,7 +179,7 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
     logger.debug(s"handleInit(capacity = ${adapter.capacity})")
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination(reason: Codec.ETerm, ctx: ProcessContext) = {
     ZIO.logTrace("onTermination")
   }
 

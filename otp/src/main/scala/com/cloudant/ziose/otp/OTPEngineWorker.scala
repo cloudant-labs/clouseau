@@ -8,7 +8,6 @@ import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.EngineWorkerExchange
 import com.cloudant.ziose.core.MessageEnvelope
 import com.cloudant.ziose.core.AddressableActor
-import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.macros.CheckEnv
 import zio.{&, Queue, UIO, ZIO, ZLayer}
 import com.cloudant.ziose.core.Exponent
@@ -27,8 +26,8 @@ final class OTPEngineWorker private (
   }
   def release: UIO[Unit] = exchange.shutdown
   def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+    builder: ActorBuilder.Sealed
+  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor] = {
     // TODO call .withEngineId and .withWorkerId here???
     for {
       addressable <- ZIO.scoped(node.spawn(builder))

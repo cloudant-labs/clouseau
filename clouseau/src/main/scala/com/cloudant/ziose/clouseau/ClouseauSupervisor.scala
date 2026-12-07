@@ -18,11 +18,9 @@ import com.cloudant.ziose.scalang.{Service, ServiceContext}
 import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.scalang.Reference
-import com.cloudant.ziose.core.ActorConstructor
 import com.cloudant.ziose.core.ActorBuilder
 import com.cloudant.ziose.scalang.SNode
 import com.cloudant.ziose.scalang.Adapter
-import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.AddressableActor
 import com.cloudant.ziose.core.ActorFactory
@@ -42,36 +40,36 @@ case class ClouseauSupervisor(
   val TERMINATION_TIMEOUT = Duration.fromSeconds(3)
   val logger = LoggerFactory.getLogger("clouseau.supervisor")
 
-  override def onInit[P <: ProcessContext](_ctx: P): ZIO[Any, Throwable, _ <: ActorResult] = {
+  override def onInit(_ctx: ProcessContext): ZIO[Any, Throwable, _ <: ActorResult] = {
     val cnode   = adapter.node.asInstanceOf[ClouseauNode]
     val noneCtx = new ServiceContext[None.type] { val args = None }
     (for {
-      _ <- spawnMonitorZIO[IndexManagerService, Configuration](
+      _ <- spawnMonitorZIO(
         cnode, Symbol("main"), IndexManagerServiceBuilder.make(cnode, ctx)
       )
-      _ <- spawnMonitorZIO[IndexCleanupService, Configuration](
+      _ <- spawnMonitorZIO(
         cnode, Symbol("cleanup"), IndexCleanupServiceBuilder.make(cnode, ctx)
       )
-      _ <- spawnMonitorZIO[AnalyzerService, Configuration](
+      _ <- spawnMonitorZIO(
         cnode, Symbol("analyzer"), AnalyzerServiceBuilder.make(cnode, ctx)
       )
-      _ <- spawnMonitorZIO[InitService, Configuration](
+      _ <- spawnMonitorZIO(
         cnode, Symbol("init"), InitService.make(cnode, ctx, "init")
       )
-      _ <- spawnMonitorZIO[RexService, None.type](
+      _ <- spawnMonitorZIO(
         cnode, Symbol("rex"), RexService.make(cnode, noneCtx)
       )
     } yield ActorResult.Continue()).provideEnvironment(cnode.runtime.environment)
   }
 
-  private def spawnMonitorZIO[TS <: Service[A] with Actor: Tag, A <: Product](
+  private def spawnMonitorZIO(
     cnode: ClouseauNode,
     regName: Symbol,
-    builder: ActorBuilder.Sealed[TS]
+    builder: ActorBuilder.Sealed
   ): ZIO[Node with EngineWorker, Throwable, Unit] =
     for {
       begin <- Clock.instant
-      actor <- cnode.spawnServiceZIO[TS, A](builder).mapError(e => new Throwable(s"cannot start ${regName.name}: $e"))
+      actor <- cnode.spawnServiceZIO(builder).mapError(e => new Throwable(s"cannot start ${regName.name}: $e"))
       end   <- Clock.instant
       pid = Pid.toScala(actor.self.pid)
       _ <- ZIO.succeed(logger.debug(s"${regName.name} is started after ${end.toEpochMilli - begin.toEpochMilli} ms"))
@@ -97,7 +95,7 @@ case class ClouseauSupervisor(
     case _                  => ()
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination(reason: Codec.ETerm, ctx: ProcessContext) = {
     val reasonScala = adapter.toScala(reason)
     for {
       _ <- stopChild(Symbol("main"), reasonScala, ctx)
@@ -166,30 +164,30 @@ case class ClouseauSupervisor(
     val pid     = monitored.asInstanceOf[Pid]
     val cnode   = adapter.node.asInstanceOf[ClouseauNode]
     val noneCtx = new ServiceContext[None.type] { val args = None }
-    def respawn[TS <: Service[A] with Actor: Tag, A <: Product](
+    def respawn(
       regName: Symbol,
-      builder: ActorBuilder.Sealed[TS]
+      builder: ActorBuilder.Sealed
     ): ZIO[Node with EngineWorker, Throwable, Unit] =
       for {
         _ <- ZIO.succeed(logger.warn(s"${regName.name} crashed with reason: ${reason}"))
         _ <- ZIO.succeed(clearChild(regName))
-        _ <- spawnMonitorZIO[TS, A](cnode, regName, builder)
+        _ <- spawnMonitorZIO(cnode, regName, builder)
       } yield ()
     (for {
       _ <- ZIO.when(manager.contains(pid))(
-        respawn[IndexManagerService, Configuration](Symbol("main"), IndexManagerServiceBuilder.make(cnode, ctx))
+        respawn(Symbol("main"), IndexManagerServiceBuilder.make(cnode, ctx))
       )
       _ <- ZIO.when(cleanup.contains(pid))(
-        respawn[IndexCleanupService, Configuration](Symbol("cleanup"), IndexCleanupServiceBuilder.make(cnode, ctx))
+        respawn(Symbol("cleanup"), IndexCleanupServiceBuilder.make(cnode, ctx))
       )
       _ <- ZIO.when(analyzer.contains(pid))(
-        respawn[AnalyzerService, Configuration](Symbol("analyzer"), AnalyzerServiceBuilder.make(cnode, ctx))
+        respawn(Symbol("analyzer"), AnalyzerServiceBuilder.make(cnode, ctx))
       )
       _ <- ZIO.when(init.contains(pid))(
-        respawn[InitService, Configuration](Symbol("init"), InitService.make(cnode, ctx, "init"))
+        respawn(Symbol("init"), InitService.make(cnode, ctx, "init"))
       )
       _ <- ZIO.when(rex.contains(pid))(
-        respawn[RexService, None.type](Symbol("rex"), RexService.make(cnode, noneCtx))
+        respawn(Symbol("rex"), RexService.make(cnode, noneCtx))
       )
     } yield ()).provideEnvironment(cnode.runtime.environment)
   }
@@ -205,7 +203,7 @@ case class ClouseauSupervisor(
     }
   }
 
-  def waitTermination[PContext <: ProcessContext](pid: Pid, ctx: PContext) = {
+  def waitTermination(pid: Pid, ctx: ProcessContext) = {
     val address = ctx.addressFromEPid(pid.fromScala)
     ctx.worker.exchange
       .isKnown(address)
@@ -214,7 +212,7 @@ case class ClouseauSupervisor(
       .unit
   }
 
-  def stopChild[PContext <: ProcessContext](name: Symbol, reason: Any, ctx: PContext) = {
+  def stopChild(name: Symbol, reason: Any, ctx: ProcessContext) = {
     for {
       maybeChild <- ZIO.succeedBlocking(getChild(name))
       _ <- ZIO.succeedBlocking(maybeChild.map(pid => exit(pid, reason)))
@@ -228,9 +226,9 @@ case class ClouseauSupervisor(
 
 }
 
-object ClouseauSupervisor extends ActorConstructor[ClouseauSupervisor] {
+object ClouseauSupervisor {
   def make(node: SNode, service_ctx: ServiceContext[Configuration]) = {
-    def maker[PContext <: ProcessContext](process_context: PContext): ClouseauSupervisor = {
+    def maker(process_context: ProcessContext): ClouseauSupervisor = {
       ClouseauSupervisor(service_ctx)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -239,14 +237,13 @@ object ClouseauSupervisor extends ActorConstructor[ClouseauSupervisor] {
       .withCapacity(16)
       .withName("sup")
       .withMaker(maker)
-      .build(this)
   }
 
   def start(
     node: SNode,
     config: Configuration
-  ): ZIO[EngineWorker & Node & ActorFactory, Throwable, AddressableActor[_, _]] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Throwable, AddressableActor] = {
     val ctx = new ServiceContext[Configuration] { val args = config }
-    node.spawnServiceZIO[ClouseauSupervisor, Configuration](make(node, ctx))
+    node.spawnServiceZIO(make(node, ctx))
   }
 }

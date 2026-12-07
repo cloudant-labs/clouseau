@@ -41,7 +41,7 @@ package com.cloudant.ziose.clouseau
 import com.cloudant.ziose.macros.CheckEnv
 import com.cloudant.ziose.{core, scalang}
 import core.ActorBuilder.State
-import core.{ActorBuilder, ActorConstructor, ProcessContext}
+import core.{ActorBuilder, ProcessContext}
 import core.Codec._
 import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
@@ -185,19 +185,18 @@ class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter) exte
   )
 }
 
-private object RexService extends ActorConstructor[RexService] {
+private object RexService {
   def make(
     node: SNode,
     service_context: ServiceContext[None.type]
-  ): ActorBuilder.Builder[RexService, State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): RexService = {
+  ): ActorBuilder.Builder[State.Spawnable] = {
+    def maker(process_context: ProcessContext): RexService = {
       new RexService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
     ActorBuilder()
       .withName("rex")
       .withMaker(maker)
-      .build(this)
   }
 
 }

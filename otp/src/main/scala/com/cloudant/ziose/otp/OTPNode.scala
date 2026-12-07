@@ -1,7 +1,6 @@
 package com.cloudant.ziose.otp
 
 import com.cloudant.ziose.core.{
-  Actor,
   ActorBuilder,
   ActorFactory,
   AddressableActor,
@@ -89,10 +88,8 @@ object OTPNode {
   case class ListNames()                                                  extends Command[Response.ListNames]
   case class LookUpName(name: String)                                     extends Command[Response.LookUpName]
   // case class CloseMbox(mbox: OtpMbox, reason: Option[OtpErlangObject])    extends Command[CloseMboxResponse]
-  case class StartActor[A <: Actor](actor: AddressableActor[A, _], continue: Promise[Nothing, Unit])
-      extends Command[Response.StartActor]
-  case class StopActor[A <: Actor](actor: AddressableActor[A, OTPProcessContext], reason: Option[Codec.ETerm] = None)
-      extends Command[Response.StopActor]
+  case class StartActor(actor: AddressableActor, continue: Promise[Nothing, Unit])  extends Command[Response.StartActor]
+  case class StopActor(actor: AddressableActor, reason: Option[Codec.ETerm] = None) extends Command[Response.StopActor]
   // case class MonitorNode(name: String, timeout: Option[Duration] = None) extends Command[Response.MonitorNode]
 
   protected trait Response
@@ -128,7 +125,7 @@ object OTPNode {
 
     def loop(event: Envelope[Command[_], _, _]): URIO[Scope, Unit] = for {
       _ <- event.command match {
-        case StartActor(actor: AddressableActor[_, _], continue) =>
+        case StartActor(actor: AddressableActor, continue) =>
           for {
             _ <- actor.start(continue)
             _ <- event.succeed(Response.StartActor(actor.self.pid))
@@ -273,9 +270,9 @@ object OTPNode {
           .unit
       }
 
-      private def startActor[A <: Actor](
-        actor: AddressableActor[A, _ <: ProcessContext]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[_, _]] = for {
+      private def startActor(
+        actor: AddressableActor
+      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor] = for {
         continue <- Promise.make[Nothing, Unit]
         _        <- call(StartActor(actor, continue))
         _        <- continue.await
@@ -287,9 +284,9 @@ object OTPNode {
        * Since we cannot predict the complexity of user provided
        * constructor.
        */
-      def spawn[A <: Actor](
-        builder: ActorBuilder.Sealed[A]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+      override def spawn(
+        builder: ActorBuilder.Sealed
+      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor] = {
         val meterRegistry = Metrics.simpleRegistry
         for {
           mbox       <- createMbox(builder.name)
@@ -304,13 +301,13 @@ object OTPNode {
             .build()
           // TODO: Consider removing builder argument, since it is available from the context and builder can use it
           addressable <- f
-            .create[A, OTPProcessContext](builder, context)
+            .create(builder, context)
             .mapError(e => Node.Error.Constructor(e))
             .foldZIO(
               e => ZIO.fail(e),
-              actor => startActor[A](actor)
+              actor => startActor(actor)
             )
-        } yield addressable.asInstanceOf[AddressableActor[A, C]] // TODO: I don't like that we have to cast here
+        } yield addressable
       }
     }
   }

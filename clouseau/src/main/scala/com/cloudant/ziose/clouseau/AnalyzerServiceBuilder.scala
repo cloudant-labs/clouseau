@@ -17,12 +17,11 @@ import scalang._
 
 import _root_.com.cloudant.ziose.core
 import core.ProcessContext
-import core.ActorConstructor
 import core.ActorBuilder
 
-object AnalyzerServiceBuilder extends ActorConstructor[AnalyzerService] {
+object AnalyzerServiceBuilder {
   def make(node: SNode, service_ctx: ServiceContext[Configuration]) = {
-    def maker[PContext <: ProcessContext](process_context: PContext): AnalyzerService = {
+    def maker(process_context: ProcessContext): AnalyzerService = {
       new AnalyzerService(service_ctx)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -32,6 +31,5 @@ object AnalyzerServiceBuilder extends ActorConstructor[AnalyzerService] {
       .withOptionalCapacityExponent(capacityExponent)
       .withName("analyzer")
       .withMaker(maker)
-      .build(this)
   }
 }

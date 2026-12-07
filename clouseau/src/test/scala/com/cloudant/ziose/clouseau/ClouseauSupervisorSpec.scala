@@ -17,7 +17,7 @@ import com.cloudant.ziose.test.helpers.TestRunner
 @RunWith(classOf[ZTestJUnitRunner])
 class ClouseauSupervisorSpec extends JUnitRunnableSpec {
   def getChild(
-    supervisor: core.AddressableActor[_, _],
+    supervisor: core.AddressableActor,
     childName: String
   ): ZIO[core.Node, Throwable, core.Address] = {
     for {
@@ -29,12 +29,12 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
     } yield pid
   }
 
-  def isResponsive(supervisor: core.AddressableActor[_, _], childName: String) = for {
+  def isResponsive(supervisor: core.AddressableActor, childName: String) = for {
     response <- supervisor.doTestCallTimeout(core.Codec.fromScala((Symbol("isAlive"), Symbol(childName))), 3.seconds)
     result   <- ZIO.succeed(response.payload)
   } yield result.isDefined
 
-  def listChildren(supervisor: core.AddressableActor[_, _]) = for {
+  def listChildren(supervisor: core.AddressableActor) = for {
     response <- supervisor.doTestCallTimeout(core.Codec.fromScala(Symbol("listChildren")), 3.seconds)
     result   <- ZIO.succeed(response.payload)
   } yield result

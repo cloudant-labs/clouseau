@@ -1,7 +1,6 @@
 package com.cloudant.ziose.scalang
 
 import com.cloudant.ziose.core.{
-  Actor,
   ActorBuilder,
   ActorFactory,
   Address,
@@ -10,12 +9,11 @@ import com.cloudant.ziose.core.{
   MessageEnvelope,
   Node,
   PID,
-  ProcessContext,
   Result,
   ZioSupport
 }
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{&, LogLevel, Queue, Runtime, Tag, UIO, ZIO, durationInt}
+import zio.{&, LogLevel, Queue, Runtime, UIO, ZIO, durationInt}
 
 class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(implicit
   val runtime: Runtime[EngineWorker & Node]
@@ -29,20 +27,20 @@ class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(i
   type Mailbox = Process
 
   /// spawnService is overridden by ClouseauNode
-  def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](builder: ActorBuilder.Sealed[TS])(implicit
+  def spawnService(builder: ActorBuilder.Sealed)(implicit
     adapter: Adapter
-  ): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
-  def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
+  ): Result[Node.Error, AddressableActor] = ???
+  def spawnService(
+    builder: ActorBuilder.Sealed,
     reentrant: Boolean
-  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
-  def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS]
-  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???
-  def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
+  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor] = ???
+  def spawnServiceZIO(
+    builder: ActorBuilder.Sealed
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = ???
+  def spawnServiceZIO(
+    builder: ActorBuilder.Sealed,
     reentrant: Boolean
-  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = ???
 
   def spawn[T <: Process](): Pid                = ???
   def spawn(fun: Process => Unit): Pid          = ???

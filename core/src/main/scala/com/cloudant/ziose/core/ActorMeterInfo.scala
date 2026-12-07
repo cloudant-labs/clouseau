@@ -84,7 +84,7 @@ object ActorMeterInfo {
   trait Query[V] {
     val meterName: String
     val klass: String
-    def select: AddressableActor[_, _] => Metrics.Search = { (actor: AddressableActor[_, _]) =>
+    def select: AddressableActor => Metrics.Search = { (actor: AddressableActor) =>
       actor.findMeter(meterName).tag("class", klass)
     }
     def run(search: Metrics.Search)(implicit num: Numeric[V]): Double
@@ -112,7 +112,7 @@ object ActorMeterInfo {
   }
 
   def from(
-    actor: AddressableActor[_ <: Actor, _ <: ProcessContext],
+    actor: AddressableActor,
     query: Query[_],
     value: Double
   ): UIO[ActorMeterInfo] = {
@@ -128,7 +128,7 @@ object ActorMeterInfo {
   }
 
   def fromMeter[M <: Metrics.Meter[_]](
-    actor: AddressableActor[_ <: Actor, _ <: ProcessContext],
+    actor: AddressableActor,
     meter: M
   ): ActorMeterInfo = {
     val klass = meter.getTags().get("class").getOrElse("undefined")

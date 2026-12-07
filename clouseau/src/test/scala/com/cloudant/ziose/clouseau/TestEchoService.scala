@@ -1,10 +1,19 @@
 package com.cloudant.ziose.clouseau
 
 import com.cloudant.ziose.macros.CheckEnv
-import com.cloudant.ziose.{core, scalang}
-import core.ActorBuilder.State
-import core.{ActorBuilder, ActorConstructor, ProcessContext}
-import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
+import com.cloudant.ziose.core.ActorBuilder.State
+import com.cloudant.ziose.core.{
+  ActorBuilder,
+  ActorFactory,
+  ActorResult,
+  AddressableActor,
+  Codec,
+  EngineWorker,
+  Node,
+  ProcessContext
+}
+import com.cloudant.ziose.core.{Failure, Success}
+import com.cloudant.ziose.scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -111,14 +120,14 @@ class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adap
         logger.warn(s"[handleCast] Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext) = {
+  override def onTermination(reason: Codec.ETerm, ctx: ProcessContext) = {
     ZIO.logTrace(s"onTermination ${ctx.name}: ${reason.getClass.getSimpleName} -> ${reason}") *>
       ZIO.succeed(exitFromTerminate.map(term => {
         val (from: Pid, reason) = term
         from ! reason
         // pause to let the message arrive to the caller
         Thread.sleep(500)
-        core.ActorResult.exit(core.Codec.fromScala(reason))
+        ActorResult.exit(Codec.fromScala(reason))
       })) *>
       ZIO.succeed(throwFromTerminate.map(term => {
         val (from: Pid, reason) = term
@@ -201,22 +210,21 @@ class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adap
   )
 }
 
-private object EchoService extends ActorConstructor[TestEchoService] {
+private object EchoService {
   val logger = LoggerFactory.getLogger("clouseau.EchoServiceBuilder")
 
   private def make(
     node: SNode,
     service_context: ServiceContext[Configuration],
     name: String
-  ): ActorBuilder.Builder[TestEchoService, State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): TestEchoService = {
+  ): ActorBuilder.Builder[State.Spawnable] = {
+    def maker(process_context: ProcessContext): TestEchoService = {
       new TestEchoService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
     ActorBuilder()
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def start(node: SNode, name: String, config: Configuration)(implicit adapter: Adapter): Any = {
@@ -225,11 +233,11 @@ private object EchoService extends ActorConstructor[TestEchoService] {
         val args: Configuration = config
       }
     }
-    node.spawnService[TestEchoService, Configuration](make(node, ctx, name)) match {
-      case core.Success(actor) =>
+    node.spawnService(make(node, ctx, name)) match {
+      case Success(actor) =>
         logger.debug(s"Started $name")
         (Symbol("ok"), Pid.toScala(actor.self.pid))
-      case core.Failure(reason) => reason
+      case Failure(reason) => reason
     }
   }
 
@@ -237,13 +245,13 @@ private object EchoService extends ActorConstructor[TestEchoService] {
     node: SNode,
     name: String,
     config: Configuration
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = {
     val ctx: ServiceContext[Configuration] = {
       new ServiceContext[Configuration] {
         val args: Configuration = config
       }
     }
-    node.spawnServiceZIO[TestEchoService, Configuration](make(node, ctx, name))
+    node.spawnServiceZIO(make(node, ctx, name))
   }
 
 }

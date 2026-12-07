@@ -30,32 +30,21 @@ import zio.StackTrace
  *     ZIO.succeed(())
  * }
  *
- * object MyActor extends ActorConstructor[MyActor] {
+ * object MyActor {
  *   def make(foo: String, bar: Int) = {
- *     def maker[PContext <: ProcessContext](ctx: PContext): MyActor =
+ *     def maker(ctx: PContext): MyActor =
  *       new MyActor(foo, bar)(ctx)
  *
  *     ActorBuilder()
  *       .withCapacity(16)
  *       .withMaker(maker)
- *       .build(this)
  *   }
  * }
- *
- * As you might notice the companion object extends ActorConstructor which is defined as follows
- *
- * ```scala
- * trait ActorConstructor[A] {
- *   type AType <: A
- * }
- * ```
  */
 
-class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
+class AddressableActor(actor: Actor, context: ProcessContext)
     extends ForwardWithId[Address, MessageEnvelope]
     with WithProcessInfo[Address] {
-  type Actor   = A
-  type Context = C
   val NUMBER_OF_FIBERS                    = 3
   val id                                  = ctx.id // FIXME
   val name                                = ctx.name
@@ -338,8 +327,8 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
 }
 
 object AddressableActor {
-  def apply[A <: Actor, C <: ProcessContext](actor: A, ctx: C): AddressableActor[A, C] = {
-    new AddressableActor[A, C](actor, ctx)
+  def apply(actor: Actor, ctx: ProcessContext): AddressableActor = {
+    new AddressableActor(actor, ctx)
   }
 
   val addressLogAnnotation = LogAnnotation[Address](
@@ -362,15 +351,11 @@ object AddressableActor {
 }
 
 trait Actor {
-  def onInit[C <: ProcessContext](ctx: C): ZIO[Any, Throwable, _ <: ActorResult]
-  def onMessage[C <: ProcessContext](msg: MessageEnvelope, ctx: C)(implicit
+  def onInit(ctx: ProcessContext): ZIO[Any, Throwable, _ <: ActorResult]
+  def onMessage(msg: MessageEnvelope, ctx: ProcessContext)(implicit
     trace: Trace
   ): ZIO[Any, Throwable, _ <: ActorResult]
-  def onTermination[C <: ProcessContext](reason: Codec.ETerm, ctx: C): ZIO[Any, Throwable, Unit]
-}
-
-trait ActorConstructor[A] {
-  type AType <: A
+  def onTermination(reason: Codec.ETerm, ctx: ProcessContext): ZIO[Any, Throwable, Unit]
 }
 
 trait ActorCallback {
