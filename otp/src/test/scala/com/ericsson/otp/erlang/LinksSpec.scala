@@ -1,0 +1,85 @@
+/*
+ * $ sbt "otp/testOnly com.ericsson.otp.erlang.LinksSpec"
+ */
+
+// Links is package private, so the test lives in the same package.
+package com.ericsson.otp.erlang
+
+import org.junit.Assert.{assertArrayEquals, assertEquals, assertFalse, assertNull, assertTrue}
+import org.junit.Test
+
+class LinksSpec {
+  private def pid(node: String, id: Int) = new OtpErlangPid(node, id, 0, 1)
+  private val a                          = pid("clouseau@host", 1)
+  private val b                          = pid("dbcore@host", 2)
+
+  @Test def addLinkIsIdempotentAndSymmetric(): Unit = {
+    val links = new Links(10)
+    assertTrue(links.addLink(a, b, true))
+    assertFalse(links.addLink(a, b, true))
+    assertFalse(links.addLink(b, a, true))
+    assertEquals(1, links.size())
+  }
+
+  @Test def removeActiveLinkOnlyRemovesActiveLinks(): Unit = {
+    val links = new Links(10)
+    assertFalse(links.removeActiveLink(a, b))
+    links.addLink(a, b, true)
+    assertTrue(links.setUnlinking(a, b, 7L))
+    assertFalse(links.removeActiveLink(a, b))
+    assertEquals(1, links.size())
+    assertTrue(links.removeUnlinkingLink(a, b, 7L))
+    assertEquals(0, links.size())
+  }
+
+  @Test def removeUnlinkingLinkNeedsMatchingId(): Unit = {
+    val links = new Links(10)
+    links.addLink(a, b, true)
+    assertFalse(links.removeUnlinkingLink(a, b, 7L))
+    links.setUnlinking(a, b, 7L)
+    assertFalse(links.removeUnlinkingLink(a, b, 0L))
+    assertFalse(links.removeUnlinkingLink(a, b, 8L))
+    assertTrue(links.removeUnlinkingLink(a, b, 7L))
+    assertEquals(0, links.size())
+  }
+
+  @Test def forceReactivatesUnlinkingLink(): Unit = {
+    val links = new Links(10)
+    links.addLink(a, b, true)
+    links.setUnlinking(a, b, 7L)
+    assertFalse(links.addLink(a, b, false))
+    assertTrue(links.addLink(a, b, true))
+    assertArrayEquals(Array[AnyRef](b), links.remotePids().asInstanceOf[Array[AnyRef]])
+  }
+
+  @Test def removeLinkReportsWhetherItWasActive(): Unit = {
+    val links = new Links(10)
+    links.addLink(a, b, true)
+    assertTrue(links.removeLink(a, b))
+    links.addLink(a, b, true)
+    links.setUnlinking(a, b, 7L)
+    assertFalse(links.removeLink(a, b))
+    assertEquals(0, links.size())
+  }
+
+  @Test def remotePidsSkipsUnlinkingLinks(): Unit = {
+    val links = new Links(10)
+    assertNull(links.remotePids())
+    val c = pid("dbcore@host", 3)
+    links.addLink(a, b, true)
+    links.addLink(a, c, true)
+    links.setUnlinking(a, b, 7L)
+    assertArrayEquals(Array[AnyRef](c), links.remotePids().asInstanceOf[Array[AnyRef]])
+  }
+
+  @Test def clearLinksReturnsEverythingIncludingUnlinking(): Unit = {
+    val links = new Links(10)
+    assertNull(links.clearLinks())
+    links.addLink(a, b, true)
+    links.addLink(a, pid("dbcore@host", 3), true)
+    links.setUnlinking(a, b, 7L)
+    assertEquals(2, links.clearLinks().length)
+    assertEquals(0, links.size())
+    assertNull(links.remotePids())
+  }
+}
