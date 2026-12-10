@@ -17,7 +17,7 @@ import com.cloudant.ziose.core.{
 import com.cloudant.ziose.macros.CheckEnv
 import zio.{&, LogLevel, Queue, Runtime, Tag, UIO, ZIO, durationInt}
 
-class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(implicit
+abstract class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(implicit
   val runtime: Runtime[EngineWorker & Node]
 ) extends ZioSupport {
   type RegName  = Symbol
@@ -28,26 +28,15 @@ class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(i
   /// We are not accessing this type directly in Clouseau
   type Mailbox = Process
 
-  /// spawnService is overridden by ClouseauNode
   def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](builder: ActorBuilder.Sealed[TS])(implicit
     adapter: Adapter
-  ): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
-  def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
-    reentrant: Boolean
-  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
+  ): Result[Node.Error, AddressableActor[TS, ProcessContext]]
+
   def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
-  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???
-  def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
-    reentrant: Boolean
-  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]]
 
-  def spawn[T <: Process](): Pid                = ???
-  def spawn(fun: Process => Unit): Pid          = ???
-  def spawn[T <: Process](regName: String): Pid = ???
-  def spawn[T <: Process](regName: Symbol): Pid = ???
+  def spawn(fun: Process => Unit): Pid
 
   // assume same worker
   def isLocal(pid: Pid)(implicit adapter: Adapter) = pid.node == adapter.workerNodeName
