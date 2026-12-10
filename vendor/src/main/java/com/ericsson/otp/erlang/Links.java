@@ -19,19 +19,24 @@
  */
 package com.ericsson.otp.erlang;
 
+import java.util.HashMap;
+
 // package scope
+/*
+ * Set of links keyed by the unordered pair (local, remote). Lookups are O(1):
+ * every link operation on a connection runs under the connection monitor, so a
+ * linear scan here stalls all traffic to the peer when the table is large.
+ */
 class Links {
-    Link[] links;
-    int count;
-    int active;
+    private final HashMap<Link, Link> links;
+    private int active;
 
     Links() {
         this(10);
     }
 
     Links(final int initialSize) {
-        links = new Link[initialSize];
-        count = 0;
+        links = new HashMap<>(Math.max(16, initialSize * 2));
         active = 0;
     }
 
@@ -42,41 +47,28 @@ class Links {
     synchronized boolean addLink(final OtpErlangPid local,
                                  final OtpErlangPid remote,
                                  final boolean force) {
-        int i = find(local, remote);
-        if (i != -1) {
-            if (links[i].getUnlinking() != 0 && force) {
-                links[i].setUnlinking(0);
+        final Link key = new Link(local, remote);
+        final Link existing = links.get(key);
+        if (existing != null) {
+            if (existing.getUnlinking() != 0 && force) {
+                existing.setUnlinking(0);
                 active++;
                 return true;
             }
             return false;
         }
-        else {
-            if (count >= links.length) {
-                final Link[] tmp = new Link[count * 2];
-                System.arraycopy(links, 0, tmp, 0, count);
-                links = tmp;
-            }
-            links[count++] = new Link(local, remote);
-            active++;
-            return true;
-        }
+        links.put(key, key);
+        active++;
+        return true;
     }
 
     // Try remove link and return whether it was active or not...
     synchronized boolean removeLink(final OtpErlangPid local,
                                     final OtpErlangPid remote) {
-        int i;
-
-        if ((i = find(local, remote)) != -1) {
-            long unlinking = links[i].getUnlinking();
-            count--;
-            links[i] = links[count];
-            links[count] = null;
-            if (unlinking == 0) {
-                active--;
-                return true;
-            }
+        final Link removed = links.remove(new Link(local, remote));
+        if (removed != null && removed.getUnlinking() == 0) {
+            active--;
+            return true;
         }
         return false;
     }
@@ -84,69 +76,50 @@ class Links {
     // Try remove active link and return whether it was removed or not...
     synchronized boolean removeActiveLink(final OtpErlangPid local,
                                           final OtpErlangPid remote) {
-        int i;
-
-        if ((i = find(local, remote)) != -1) {
-            long unlinking = links[i].getUnlinking();
-            if (unlinking != 0)
-                return false;
-            count--;
-            active--;
-            links[i] = links[count];
-            links[count] = null;
-            return true;
+        final Link key = new Link(local, remote);
+        final Link existing = links.get(key);
+        if (existing == null || existing.getUnlinking() != 0) {
+            return false;
         }
-        return false;
+        links.remove(key);
+        active--;
+        return true;
     }
 
     // Remove link if unlink_id match and return whether it was removed or not...
     synchronized boolean removeUnlinkingLink(final OtpErlangPid local,
                                              final OtpErlangPid remote,
                                              final long unlink_id) {
-        int i;
-
         if (unlink_id == 0) {
             return false;
         }
-
-        if ((i = find(local, remote)) != -1) {
-            long unlinking = links[i].getUnlinking();
-            if (unlinking != unlink_id)
-                return false;
-            count--;
-            links[i] = links[count];
-            links[count] = null;
-            return true;
+        final Link key = new Link(local, remote);
+        final Link existing = links.get(key);
+        if (existing == null || existing.getUnlinking() != unlink_id) {
+            return false;
         }
-        return false;
+        links.remove(key);
+        return true;
     }
 
     synchronized boolean setUnlinking(final OtpErlangPid local,
                                       final OtpErlangPid remote,
                                       final long unlink_id) {
-        int i;
-
         if (unlink_id == 0) {
             return false;
         }
-
-        if ((i = find(local, remote)) != -1) {
-            if (links[i].getUnlinking() == 0) {
-                links[i].setUnlinking(unlink_id);
-                active--;
-                return true;
-            }
+        final Link existing = links.get(new Link(local, remote));
+        if (existing != null && existing.getUnlinking() == 0) {
+            existing.setUnlinking(unlink_id);
+            active--;
+            return true;
         }
         return false;
     }
 
-    synchronized int find(final OtpErlangPid local, final OtpErlangPid remote) {
-        for (int i = 0; i < count; i++) {
-            if (links[i].equals(local, remote)) {
-                return i;
-            }
-        }
-        return -1;
+    // number of entries, including those waiting for an unlink ack
+    synchronized int size() {
+        return links.size();
     }
 
     synchronized OtpErlangPid[] remotePids() {
@@ -154,9 +127,9 @@ class Links {
         if (active != 0) {
             int a = 0;
             ret = new OtpErlangPid[active];
-            for (int i = 0; a < active; i++) {
-                if (links[i].getUnlinking() == 0) {
-                    ret[a++] = links[i].remote();
+            for (final Link l : links.values()) {
+                if (l.getUnlinking() == 0) {
+                    ret[a++] = l.remote();
                 }
             }
         }
@@ -166,13 +139,10 @@ class Links {
     /* clears the link table, returns a copy */
     synchronized Link[] clearLinks() {
         Link[] ret = null;
-        if (count != 0) {
-            ret = new Link[count];
-            for (int i = 0; i < count; i++) {
-                ret[i] = links[i];
-                links[i] = null;
-            }
-            count = 0;
+        if (!links.isEmpty()) {
+            ret = links.values().toArray(new Link[0]);
+            links.clear();
+            active = 0;
         }
         return ret;
     }
