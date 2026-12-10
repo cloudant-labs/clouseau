@@ -903,11 +903,19 @@ public class OtpMbox {
         }
 
         case AbstractConnection.unlinkIdAckTag:
-            links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId());
+            if (links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId())
+                    && conn != null) {
+                // Drop the connection-level entry too, otherwise it leaks.
+                conn.node_link(self, remote, false);
+            }
             break;
 
         case OtpMsg.exitTag:
             if (links.removeActiveLink(self, m.getSenderPid())) {
+                if (conn != null) {
+                    // Drop the connection-level entry too, otherwise it leaks.
+                    conn.node_link(self, remote, false);
+                }
                 queue.put(m);
                 notify_listeners();
             }
@@ -945,14 +953,14 @@ public class OtpMbox {
             final int len = l.length;
 
             for (int i = 0; i < len; i++) {
+                final OtpErlangPid remote = l[i].remote();
+                final String node = remote.node();
+                if (!node.equals(home.node())) {
+                    final OtpCookedConnection conn = home.getConnection(node);
+                    if (conn != null)
+                        conn.node_link(self, remote, false);
+                }
                 if (l[i].getUnlinking() == 0) {
-                    OtpErlangPid remote = l[i].remote();
-                    final String node = remote.node();
-                    if (!node.equals(home.node())) {
-                        final OtpCookedConnection conn = home.getConnection(node);
-                        if (conn != null)
-                            conn.node_link(self, remote, false);
-                    }
                     exit(1, remote, reason);
                 }
             }
