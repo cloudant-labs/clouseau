@@ -30,7 +30,7 @@ class EngineWorkerExchange private (
   }
 
   private def getActor(key: Address) = {
-    exchange.get(key).asInstanceOf[UIO[Option[AddressableActor[_ <: Actor, _ <: ProcessContext]]]]
+    exchange.get(key).asInstanceOf[UIO[Option[AddressableActor]]]
   }
 
   def buildWith(builderFn: Int => ZIO[Any with Scope, Throwable, ForwardWithId[Address, MessageEnvelope]]) = {

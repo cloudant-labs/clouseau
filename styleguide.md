@@ -207,7 +207,6 @@ ActorBuilder()
   .withCapacity(capacity)
   .withName(name)
   .withMaker(MyActor(foo)(_))
-  .build(this)
 ```
 
 The main benefits of the builder pattern:

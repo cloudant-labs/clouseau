@@ -2,33 +2,27 @@ package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
 
-trait ActorBuilder[A <: Actor]
-
 object ActorBuilder {
-  type Sealed[A <: Actor] = ActorBuilder.Builder[A, ActorBuilder.State.Spawnable]
+  type Sealed = Builder[State.Spawnable]
   sealed trait State
   object State {
-    sealed trait Initial     extends State
-    sealed trait Maker       extends State
-    sealed trait Constructor extends State
+    sealed trait Initial extends State
+    sealed trait Maker   extends State
     type Ready     = Initial with Maker
-    type Spawnable = Ready with Constructor
+    type Spawnable = Ready
   }
 
-  case class Builder[A <: Actor, S <: State] private (
+  case class Builder[S <: State] private (
     capacity: Option[Int] = None,
     name: Option[String] = None,
-    constructor: Option[ActorConstructor[A]] = None,
-    // We erase the type here. But since the only way to set this field is via
-    // withMaker it is good enough
-    maker: Option[Any => A] = None
+    maker: Option[ProcessContext => Actor] = None
   ) {
     /*
      * Specify the size of the message queue of an actor.
      * When actor would reach the configured threshold
      * the sender of a new message would be blocked.
      */
-    def withCapacity(capacity: Int): Builder[A, S] = {
+    def withCapacity(capacity: Int): Builder[S] = {
       this.copy(capacity = Some(capacity))
     }
 
@@ -37,7 +31,7 @@ object ActorBuilder {
      * When actor would reach the configured threshold
      * the sender of a new message would be blocked.
      */
-    def withOptionalCapacity(capacity: Option[Int]): Builder[A, S] = {
+    def withOptionalCapacity(capacity: Option[Int]): Builder[S] = {
       this.copy(capacity = capacity)
     }
 
@@ -46,14 +40,14 @@ object ActorBuilder {
      * When actor would reach the configured threshold
      * the sender of a new message would be blocked.
      */
-    def withOptionalCapacityExponent(exponent: Option[Exponent]): Builder[A, S] = {
+    def withOptionalCapacityExponent(exponent: Option[Exponent]): Builder[S] = {
       this.copy(capacity = exponent.map(_.toInt))
     }
 
     /*
      * Specify the name of a registered actor.
      */
-    def withName(name: String): Builder[A, S] = {
+    def withName(name: String): Builder[S] = {
       this.copy(name = Some(name))
     }
 
@@ -77,7 +71,7 @@ object ActorBuilder {
      * This callback function for our particular example is specified as
      * ```scala
      * def make(foo: String, bar: Int) = {
-     *    def maker[PContext <: ProcessContext](ctx: PContext): MyActor =
+     *    def maker(ctx: PContext): MyActor =
      *         MyActor(foo, bar)(ctx)
      *
      *     ActorBuilder()
@@ -89,43 +83,20 @@ object ActorBuilder {
      * The complete constructor might look like
      *
      * ```scala
-     * object MyActor extends ActorConstructor[MyActor] {
+     * object MyActor {
      *   def make(foo: String, bar: Int) = {
-     *     def maker[PContext <: ProcessContext](ctx: PContext): MyActor =
+     *     def maker(ctx: PContext): MyActor =
      *       MyActor(foo, bar)(ctx)
      *
      *     ActorBuilder()
      *       .withCapacity(16)
      *       .withMaker(maker)
-     *       .build(this)
      *   }
      * }
      * ```
      */
-    def withMaker[C <: ProcessContext](maker: (C) => A): Builder[A, S with State.Maker] = {
-      this.copy(maker = Some(maker.asInstanceOf[Any => A]))
-    }
-
-    /*
-     * This method is used to finish the chain of parameters in the constructor of an actor.
-     *
-     * Example of using:
-     * ```scala
-     * object MyActor extends ActorConstructor[MyActor] {
-     *   def make(name: String, config: Configuration) = {
-     *     def maker[PContext <: ProcessContext](ctx: PContext): MyActor =
-     *       MyActor(foo, bar)(ctx)
-
-     *     ActorBuilder()
-     *      .withCapacity(config.capacity)
-     *      .withName(name)
-     *      .withMaker(maker)
-     *      .build(this) // <<<<< This method
-     * ```
-     */
-
-    def build(implicit constructor: ActorConstructor[A]): Builder[A, S with State.Constructor] = {
-      this.copy(constructor = Some(constructor))
+    def withMaker(maker: ProcessContext => Actor): Builder[S with State.Maker] = {
+      this.copy(maker = Some(maker))
     }
 
     /*
@@ -134,8 +105,8 @@ object ActorBuilder {
      * This function is not supposed to be called directly.
      * It is used by classes which extend `ActorFactory` trait.
      */
-    def toActor[C <: ProcessContext](ctx: C)(implicit ev: S =:= State.Spawnable): AddressableActor[A, C] = {
-      val constructor = maker.get.asInstanceOf[C => A]
+    def toActor(ctx: ProcessContext)(implicit ev: S =:= State.Spawnable): AddressableActor = {
+      val constructor = maker.get
       AddressableActor(constructor(ctx), ctx)
     }
 
@@ -144,14 +115,13 @@ object ActorBuilder {
       s"${getClass.getSimpleName}",
       s"capacity=$capacity",
       s"name=$name",
-      s"constructor=$constructor",
       s"maker=$maker"
     )
   }
 
   object Builder {
-    def apply[A <: Actor]() = new Builder[A, State.Initial]()
+    def apply() = new Builder[State.Initial]()
   }
 
-  def apply[A <: Actor]() = Builder[A]()
+  def apply() = Builder()
 }

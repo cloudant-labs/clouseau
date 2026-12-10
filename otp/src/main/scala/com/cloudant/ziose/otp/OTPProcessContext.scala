@@ -380,7 +380,7 @@ object OTPProcessContext {
     def withNodeName(nodeName: Symbol): Builder[S with State.NodeName] = {
       this.copy(nodeName = Some(nodeName))
     }
-    def withBuilder[A <: Actor](builder: ActorBuilder.Sealed[A]): Builder[S with State.Builder] = {
+    def withBuilder[A <: Actor](builder: ActorBuilder.Sealed): Builder[S with State.Builder] = {
       if (builder.capacity.nonEmpty) {
         this.copy(capacity = builder.capacity, name = builder.name)
       } else {

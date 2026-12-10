@@ -5,9 +5,9 @@ import zio.{&, Duration, FiberId, Scope, ZIO, UIO}
 import zio.Trace
 
 trait Node {
-  def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
+  def spawn(
+    builder: ActorBuilder.Sealed
+  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor]
   def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, _ <: Node.Error, Boolean]
   // testing only
   def listNames(): ZIO[Node, _ <: Node.Error, List[String]]
@@ -49,9 +49,9 @@ object Node {
     case class ConnectionError(err: Throwable) extends Error
   }
 
-  def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  def spawn(
+    builder: ActorBuilder.Sealed
+  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor] = {
     ZIO.serviceWithZIO[Node](_.spawn(builder))
   }
 

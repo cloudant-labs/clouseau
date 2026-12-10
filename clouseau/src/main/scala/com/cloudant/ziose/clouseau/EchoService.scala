@@ -3,7 +3,7 @@ package com.cloudant.ziose.clouseau
 import com.cloudant.ziose.macros.CheckEnv
 import com.cloudant.ziose.{core, scalang}
 import core.ActorBuilder.State
-import core.{ActorBuilder, ActorConstructor, ProcessContext}
+import core.{ActorBuilder, ProcessContext}
 import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
 import java.time.Instant
@@ -45,7 +45,7 @@ class EchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter)
         logger.warn(s"[handleCall] Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext) = {
+  override def onTermination(reason: core.Codec.ETerm, ctx: ProcessContext) = {
     ZIO.logTrace("onTermination")
   }
 
@@ -58,15 +58,15 @@ class EchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter)
   )
 }
 
-private object EchoService extends ActorConstructor[EchoService] {
+private object EchoService {
   val logger = LoggerFactory.getLogger("clouseau.EchoServiceBuilder")
 
   private def make(
     node: SNode,
     service_context: ServiceContext[Configuration],
     name: String
-  ): ActorBuilder.Builder[EchoService, State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): EchoService = {
+  ): ActorBuilder.Builder[State.Spawnable] = {
+    def maker(process_context: ProcessContext): EchoService = {
       new EchoService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -75,7 +75,6 @@ private object EchoService extends ActorConstructor[EchoService] {
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def start(node: SNode, name: String, config: Configuration)(implicit adapter: Adapter): Any = {
@@ -84,7 +83,7 @@ private object EchoService extends ActorConstructor[EchoService] {
         val args: Configuration = config
       }
     }
-    node.spawnService[EchoService, Configuration](make(node, ctx, name)) match {
+    node.spawnService(make(node, ctx, name)) match {
       case core.Success(actor) =>
         logger.debug(s"Started $name")
         (Symbol("ok"), Pid.toScala(actor.self.pid))
@@ -96,13 +95,13 @@ private object EchoService extends ActorConstructor[EchoService] {
     node: SNode,
     name: String,
     config: Configuration
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor] = {
     val ctx: ServiceContext[Configuration] = {
       new ServiceContext[Configuration] {
         val args: Configuration = config
       }
     }
-    node.spawnServiceZIO[EchoService, Configuration](make(node, ctx, name))
+    node.spawnServiceZIO(make(node, ctx, name))
   }
 
 }

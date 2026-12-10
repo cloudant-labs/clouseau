@@ -1,7 +1,6 @@
 package com.cloudant.ziose.otp
 
 import com.cloudant.ziose.core.ActorFactory
-import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.ActorBuilder
 import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.AddressableActor
@@ -16,14 +15,11 @@ class OTPActorFactory(name: String) extends ActorFactory {
   def release: UIO[Unit] = {
     ZIO.logDebug(s"Released")
   }
-  def create[A <: Actor, C <: ProcessContext](
-    builder: ActorBuilder.Sealed[A],
-    ctx: C
-  ): ZIO[Any, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
-    for {
-      _ <- ZIO.succeed(())
-      // _ <- ZIO.logDebug(s"Creating new actor (${builder.name})")
-    } yield builder.toActor(ctx)
+  override def create(
+    builder: ActorBuilder.Sealed,
+    ctx: ProcessContext
+  ): ZIO[Any, _ <: Node.Error, AddressableActor] = {
+    ZIO.succeed(builder.toActor(ctx))
   }
 
   @CheckEnv(System.getProperty("env"))

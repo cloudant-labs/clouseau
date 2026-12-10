@@ -22,11 +22,11 @@ class TestActor()(implicit ctx: ProcessContext) extends Actor {
   var throwFromTerminate: Option[String] = None
   var exitFromTerminate: Option[String]  = None
 
-  override def onInit[C <: ProcessContext](ctx: C): Task[_ <: ActorResult] = {
+  override def onInit(ctx: ProcessContext): Task[_ <: ActorResult] = {
     ZIO.logTrace(s"onInit ${ctx.name}").as(ActorResult.Continue())
   }
 
-  override def onMessage[C <: ProcessContext](msg: MessageEnvelope, ctx: C)(implicit
+  override def onMessage(msg: MessageEnvelope, ctx: ProcessContext)(implicit
     trace: Trace
   ): Task[_ <: ActorResult] = {
     val result = msg.getPayload match {
@@ -54,18 +54,18 @@ class TestActor()(implicit ctx: ProcessContext) extends Actor {
     ZIO.logTrace(s"onMessage ${ctx.name} -> ${msg.to}") *> result
   }
 
-  override def onTermination[C <: ProcessContext](reason: ETerm, ctx: C): Task[Unit] = {
+  override def onTermination(reason: ETerm, ctx: ProcessContext): Task[Unit] = {
     ZIO.logTrace(s"onTermination ${ctx.name}: ${reason.getClass.getSimpleName} -> ${reason}") *>
       ZIO.succeed(exitFromTerminate.map(reason => ActorResult.exit(reason))) *>
       ZIO.succeed(throwFromTerminate.map(reason => throw new Throwable(reason)))
   }
 }
 
-private object TestActor extends ActorConstructor[TestActor] {
+private object TestActor {
   private def make(
     name: String
-  ): ActorBuilder.Builder[TestActor, ActorBuilder.State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): TestActor = {
+  ): ActorBuilder.Builder[ActorBuilder.State.Spawnable] = {
+    def maker(process_context: ProcessContext): TestActor = {
       new TestActor()(process_context)
     }
 
@@ -75,12 +75,11 @@ private object TestActor extends ActorConstructor[TestActor] {
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def startZIO(
     name: String
-  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = for {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = for {
     worker <- ZIO.service[EngineWorker]
     actor  <- worker.spawn[TestActor](make(name))
   } yield actor
