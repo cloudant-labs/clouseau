@@ -83,7 +83,7 @@ case class Hit(order: List[Any], fields: List[Any])
 
 case object InvalidReader extends Exception
 
-class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adapter) extends Service(ctx) with Instrumented {
+class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adapter) extends Service with Instrumented {
   import IndexService._
 
   var lazyReader: Option[DirectoryReader] = None
