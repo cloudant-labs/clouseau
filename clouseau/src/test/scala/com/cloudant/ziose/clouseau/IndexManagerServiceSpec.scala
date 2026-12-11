@@ -8,18 +8,21 @@ import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 
 import java.io.File
-
 import com.cloudant.ziose.core._
-import com.cloudant.ziose.scalang.{Adapter, ServiceContext}
+import com.cloudant.ziose.otp.OTPNodeConfig
+import com.cloudant.ziose.scalang.{Adapter, Pid, Reference, Service, ServiceContext}
 import zio.test._
+import zio.test.Assertion.{equalTo, hasSize}
 import zio.test.TestAspect
 import com.cloudant.ziose.test.helpers.TestRunner
+import com.ericsson.otp.erlang.OtpNode
 
 @RunWith(classOf[ZTestJUnitRunner])
 class IndexManagerServiceSpec extends JUnitRunnableSpec {
   val TIMEOUT_SUITE = 5.minutes
-  val environment   = Utils.testEnvironment(1, 1, "IndexManager") ++ Utils.logger
-  val adapter       = Adapter.mockAdapterWithFactory(ClouseauTypeFactory)
+  val environment   =
+    Utils.testEnvironment(1, 1, "IndexManager") ++ Utils.logger ++ ZLayer.succeed(new OtpNode("IndexManager@127.0.0.1"))
+  val adapter = Adapter.mockAdapterWithFactory(ClouseauTypeFactory)
 
   val indexDir = new File("target", "indexes")
 
@@ -47,7 +50,34 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
     foo2indexDir.mkdirs
   }
 
-  val startIndexManager = {
+  type TestContext = EngineWorker & Node & ActorFactory & OTPNodeConfig & OtpNode
+
+  val makeIndexManager: ZIO[TestContext, Throwable, Service] =
+    for {
+      cfg <- Utils.defaultConfig
+      sc = new ServiceContext[Configuration] {
+        override def args: Configuration = cfg
+      }
+      manager <- ZIO.scoped(ServiceFactory.makeService(adapter => new IndexManagerService(sc)(adapter)))
+    } yield manager
+
+  val makeMessageCollector: ZIO[TestContext, Throwable, MessageCollector] = {
+    for {
+      node <- ZIO.service[OtpNode]
+      receiverMBox = node.createMbox()
+      receiverPid  = Codec.EPid(receiverMBox.self())
+      engine <- ZIO.service[EngineWorker]
+      collector = new MessageCollector(Address.fromPid(receiverPid, engine.id, engine.nodeName), receiverPid)
+      _ <- engine.register(collector)
+    } yield collector
+  }
+
+  val makeNewPid: URIO[TestContext, Pid] =
+    for {
+      node <- ZIO.service[OtpNode]
+    } yield Pid.e2pid(Codec.EPid(node.createMbox().self()))
+
+  val startIndexManager: ZIO[TestContext, Throwable, AddressableActor[IndexManagerService, _ <: ProcessContext]] = {
     for {
       node   <- Utils.clouseauNode
       worker <- ZIO.service[EngineWorker]
@@ -58,6 +88,22 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
       )
     } yield service
   }
+
+  def handleCall(manager: Service, from: Pid, payload: ClouseauMessage): ZIO[TestContext, Throwable, Any] =
+    for {
+      node <- ZIO.service[OtpNode]
+      newRef = Reference.toScala(Codec.ERef(node.createRef()))
+      resp <- ZIO.attempt(manager.handleCall((from, newRef), payload))
+    } yield resp
+
+  def handleInfo(manager: Service, payload: Any): ZIO[TestContext, Throwable, Any] =
+    ZIO.attempt(manager.handleInfo(payload))
+
+  def fullyOpenIndex(manager: Service, requestor: Pid, indexPid: Pid): ZIO[TestContext, Throwable, Any] =
+    for {
+      _        <- handleCall(manager, requestor, OpenIndexMsg(requestor, path, analyzerOptions))
+      openResp <- handleInfo(manager, (Symbol("open_ok"), path, indexPid))
+    } yield openResp
 
   def callIndexManager(manager: AddressableActor[_, _], msg: Any) = {
     for {
@@ -124,10 +170,21 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
   }
 
   val analyzerOptions = AnalyzerOptions.fromAnalyzerName("standard")
+  val path            = "SOMEPATH"
+
+  val isResponse = CustomAssertion.make[MessageEnvelope] {
+    case MessageEnvelope.Response(_, _, _, _, _, Some(payload), _, _) => Right(Codec.toScala(payload))
+    case _                                                            => Left("Not a response with a payload")
+  }
+
+  val isSendMessage = CustomAssertion.make[MessageEnvelope] {
+    case MessageEnvelope.Send(_, _, payload, _) => Right(Codec.toScala(payload))
+    case _                                      => Left("Not a send")
+  }
 
   val indexManagerSuite: Spec[Any, Throwable] = {
     suite("index manager")(
-      test("open an index when asked")(
+      test("opens an index when asked")(
         for {
           peer    <- startPeer("peer_open")
           manager <- startIndexManager
@@ -136,7 +193,112 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
           _       <- stopIndexManager(manager)
         } yield assertTrue(pid.isDefined)
       ),
-      test("return the same index if it's already open")(
+      test("starts opening an index without reply")(
+        for {
+          manager   <- makeIndexManager
+          collector <- makeMessageCollector
+          resp      <- handleCall(manager, collector.self, OpenIndexMsg(collector.self, path, analyzerOptions))
+        } yield assert(resp)(equalTo(Symbol("noreply"))) &&
+          assert(collector.capturedMessages)(hasSize(equalTo(0)))
+      ),
+      test("puts waiters in a queue and notifies them when index is open")(
+        for {
+          manager      <- makeIndexManager
+          collector    <- makeMessageCollector
+          mockIndexPid <- makeNewPid
+          openCall = OpenIndexMsg(collector.self, path, analyzerOptions)
+          _        <- handleCall(manager, collector.self, openCall)
+          resp     <- handleCall(manager, collector.self, openCall)
+          openResp <- handleInfo(manager, (Symbol("open_ok"), path, mockIndexPid))
+        } yield {
+          val messages = collector.capturedMessages
+          assert(resp)(equalTo(Symbol("noreply"))) &&
+          assert(openResp)(equalTo(Symbol("noreply"))) &&
+          assert(messages)(hasSize(equalTo(2))) &&
+          assertTrue(messages.forall(_.is(_.custom(isResponse)) == (Symbol("ok"), mockIndexPid.fromScala)))
+        }
+      ),
+      test("defers delete until index is fully initialised")(
+        for {
+          manager            <- makeIndexManager
+          collector          <- makeMessageCollector
+          mockIndexCollector <- makeMessageCollector
+          openCall = OpenIndexMsg(collector.self, path, analyzerOptions)
+          _ <- handleCall(manager, collector.self, openCall)
+          deleteCall = DeleteDocMsg(path)
+          deleteResp <- handleCall(manager, collector.self, deleteCall)
+          openResp   <- handleInfo(manager, (Symbol("open_ok"), path, mockIndexCollector.self))
+        } yield {
+          val messages      = collector.capturedMessages
+          val indexMessages = mockIndexCollector.capturedMessages
+          assert(deleteResp)(equalTo(Symbol("noreply"))) &&
+          assert(openResp)(equalTo(Symbol("noreply"))) &&
+          assert(messages)(hasSize(equalTo(2))) &&
+          assertTrue(
+            messages.exists(_.is(_.custom(isResponse)) == (Symbol("ok"), mockIndexCollector.self.fromScala))
+          ) &&
+          assertTrue(messages.exists(_.is(_.custom(isResponse)) == Symbol("ok"))) &&
+          assert(indexMessages)(hasSize(equalTo(1))) &&
+          assertTrue(indexMessages.forall(_.is(_.custom(isSendMessage)) == Symbol("delete")))
+        }
+      ),
+      test("reports 'ok when asked to delete an index fully initialized")(
+        for {
+          manager      <- makeIndexManager
+          collector    <- makeMessageCollector
+          mockIndexPid <- makeNewPid
+          openResp     <- fullyOpenIndex(manager, collector.self, mockIndexPid)
+          deleteCall = DeleteDocMsg(path)
+          deleteResp <- handleCall(manager, collector.self, deleteCall)
+        } yield {
+          val messages = collector.capturedMessages
+          assert(deleteResp)(equalTo(Symbol("ok"))) &&
+          assert(messages)(hasSize(equalTo(1))) &&
+          assertTrue(messages.forall(_.is(_.custom(isResponse)) == (Symbol("ok"), mockIndexPid.fromScala)))
+        }
+      ),
+      test("sends 'delete to fully initialized index when asked to delete")(
+        for {
+          manager            <- makeIndexManager
+          collector          <- makeMessageCollector
+          mockIndexCollector <- makeMessageCollector
+          openResp           <- fullyOpenIndex(manager, collector.self, mockIndexCollector.self)
+          deleteCall = DeleteDocMsg(path)
+          deleteResp <- handleCall(manager, collector.self, deleteCall)
+        } yield {
+          val indexMessages = mockIndexCollector.capturedMessages
+          assert(openResp)(equalTo(Symbol("noreply"))) &&
+          assert(deleteResp)(equalTo(Symbol("ok"))) &&
+          assert(indexMessages)(hasSize(equalTo(1))) &&
+          assertTrue(indexMessages.forall(_.is(_.custom(isSendMessage)) == Symbol("delete")))
+        }
+      ),
+      test("puts waiters in a queue and notifies them when index is deleted")(
+        for {
+          manager            <- makeIndexManager
+          collector          <- makeMessageCollector
+          deletingClient     <- makeMessageCollector
+          mockIndexCollector <- makeMessageCollector
+          openCall = OpenIndexMsg(collector.self, path, analyzerOptions)
+          _ <- handleCall(manager, collector.self, openCall)
+          deleteCall = DeleteDocMsg(path)
+          _             <- handleCall(manager, collector.self, deleteCall)
+          _             <- handleCall(manager, deletingClient.self, deleteCall)
+          indexOpenResp <- handleInfo(manager, (Symbol("open_ok"), path, mockIndexCollector.self))
+        } yield {
+          val messages         = collector.capturedMessages
+          val deletingMessages = deletingClient.capturedMessages
+          assert(indexOpenResp)(equalTo(Symbol("noreply"))) &&
+          assert(messages)(hasSize(equalTo(2))) &&
+          assertTrue(messages.exists(_.is(_.custom(isResponse)) == Symbol("ok"))) &&
+          assertTrue(
+            messages.exists(_.is(_.custom(isResponse)) == (Symbol("ok"), mockIndexCollector.self.fromScala))
+          ) && // TODO isOpen -> isOpen, isDelete
+          assert(deletingMessages)(hasSize(equalTo(1))) &&
+          assertTrue(deletingMessages.forall(_.is(_.custom(isResponse)) == Symbol("ok")))
+        }
+      ),
+      test("returns the same index if it's already open")(
         for {
           peer    <- startPeer("peer_same")
           manager <- startIndexManager

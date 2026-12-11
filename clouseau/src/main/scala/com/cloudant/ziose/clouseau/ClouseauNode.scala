@@ -24,7 +24,7 @@ class ClouseauNode(implicit
     addressableActor.self
   }
 
-  override def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
+  override def spawnService[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
   )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
     val result = spawnServiceZIO[TS, A](builder).unsafeRunWith(runtime) // TODO: kill the caller
@@ -38,7 +38,7 @@ class ClouseauNode(implicit
     }
   }
 
-  override def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
+  override def spawnService[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
   )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
@@ -54,7 +54,7 @@ class ClouseauNode(implicit
     }
   }
 
-  override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
+  override def spawnServiceZIO[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
   ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
     for {
@@ -62,7 +62,7 @@ class ClouseauNode(implicit
     } yield addressable
   }
 
-  override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
+  override def spawnServiceZIO[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
   ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
