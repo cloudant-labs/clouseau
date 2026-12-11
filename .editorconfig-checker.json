@@ -19,14 +19,14 @@
     "^clouseau/src/main/scala/com/cloudant/ziose/clouseau/PerFieldAnalyzer.scala",
     "^clouseau/src/test/scala/com/cloudant/ziose/clouseau/ConfigSpec.scala",
     "^zeunit/test/spawn_tests.erl",
-    "^experiments/*",
     "^project/project/*",
     "^project/target/*",
     "^target/*",
     "^node_modules/*",
     "TEST-*.xml",
     "^vendor/*",
-    ".*.lock"
+    ".*.lock",
+    "^tla/.*"
   ],
   "AllowedContentTypes": [],
   "PassedFiles": [],

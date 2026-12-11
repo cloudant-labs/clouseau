@@ -13,32 +13,6 @@ class ClouseauNode(implicit
   metricsRegistry: ScalangMeterRegistry,
   logLevel: LogLevel
 ) extends SNode(metricsRegistry, logLevel)(runtime) {
-  /*
-   * Each service would need to implement a constructor in the following form
-   *
-   * ```scala
-   * import com.cloudant.ziose.scalang.{Node => SNode}
-   *
-   * object ClouseauSupervisor extends ActorConstructor[ClouseauSupervisor] {
-   *   def make(node: SNode, service_ctx: ServiceContext[ConfigurationArgs]) = {
-   *     def maker[PContext <: ProcessContext](process_context: PContext): ClouseauSupervisor =
-   *       ClouseauSupervisor(service_ctx)(Adapter(process_context, node))
-   *
-   *     ActorBuilder()
-   *       .withCapacity(16)
-   *       .withName("ClouseauSupervisor")
-   *       .withMaker(maker)
-   *       .build(this)
-   *     }
-   *
-   *   def start(node: SNode, config: Configuration) = {
-   *     val ctx = new ServiceContext[ConfigurationArgs] {val args = ConfigurationArgs(config)}
-   *     node.spawnServiceZIO[ClouseauSupervisor, ConfigurationArgs](make(node, ctx))
-   *   }
-   * }
-   * ```
-   */
-
   val workerId = worker.id
 
   override def spawn(fun: Process => Unit): Pid = {
@@ -52,7 +26,7 @@ class ClouseauNode(implicit
 
   override def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
-  )(implicit adapter: Adapter[_, _]): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
+  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
     val result = spawnServiceZIO[TS, A](builder).unsafeRunWith(runtime) // TODO: kill the caller
     result match {
       case Failure(cause) if cause.isFailure     => core.Failure(cause.failureOption.get)
@@ -67,7 +41,7 @@ class ClouseauNode(implicit
   override def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
-  )(implicit adapter: Adapter[_, _]): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
+  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
     // TODO Handle reentrant argument
     val result = spawnServiceZIO[TS, A](builder, reentrant).unsafeRunWith(runtime) // TODO: kill the caller
     result match {
