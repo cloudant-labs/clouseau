@@ -20,6 +20,7 @@
 package com.ericsson.otp.erlang;
 
 import java.util.HashMap;
+import java.util.Map;
 
 // package scope
 /*
@@ -28,7 +29,7 @@ import java.util.HashMap;
  * linear scan here stalls all traffic to the peer when the table is large.
  */
 class Links {
-    private final HashMap<Link, Link> links;
+    private final Map<Link, Link> links;
     private int active;
 
     Links() {

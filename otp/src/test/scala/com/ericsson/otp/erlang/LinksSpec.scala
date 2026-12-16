@@ -11,7 +11,7 @@ import org.junit.Test
 class LinksSpec {
   private def pid(node: String, id: Int) = new OtpErlangPid(node, id, 0, 1)
   private val a                          = pid("clouseau@host", 1)
-  private val b                          = pid("dbcore@host", 2)
+  private val b                          = pid("couchdb@host", 2)
 
   @Test def addLinkIsIdempotentAndSymmetric(): Unit = {
     val links = new Links(10)
@@ -65,7 +65,7 @@ class LinksSpec {
   @Test def remotePidsSkipsUnlinkingLinks(): Unit = {
     val links = new Links(10)
     assertNull(links.remotePids())
-    val c = pid("dbcore@host", 3)
+    val c = pid("couchdb@host", 3)
     links.addLink(a, b, true)
     links.addLink(a, c, true)
     links.setUnlinking(a, b, 7L)
@@ -76,7 +76,7 @@ class LinksSpec {
     val links = new Links(10)
     assertNull(links.clearLinks())
     links.addLink(a, b, true)
-    links.addLink(a, pid("dbcore@host", 3), true)
+    links.addLink(a, pid("couchdb@host", 3), true)
     links.setUnlinking(a, b, 7L)
     assertEquals(2, links.clearLinks().length)
     assertEquals(0, links.size())
