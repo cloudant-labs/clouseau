@@ -216,6 +216,20 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
           delReply.isDefined,
           adapter.toScala(delReply.get) == 'ok
         )
+      ),
+      test("return error when we snapshot a missing index dir")(
+        for {
+          manager <- startIndexManager
+          val snapshotDir = new File(indexDir, "missing.snapshot").getAbsolutePath
+          result <- callIndexManager(manager, ('create_snapshot, "missing.1234567890", snapshotDir))
+          _      <- stopIndexManager(manager)
+        } yield assertTrue(
+          result.isDefined,
+          adapter.toScala(result.get) match {
+            case ('error, _: String) => true
+            case _                   => false
+          }
+        )
       )
     ).provideLayer(environment) @@ TestAspect.withLiveClock @@ TestAspect.sequential
   }

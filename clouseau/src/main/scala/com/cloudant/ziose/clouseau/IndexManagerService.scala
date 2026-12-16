@@ -323,9 +323,9 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
   private def createSnapshot(indexName: String, snapshotDir: String): Any = {
     val originDir = new File(rootDir, indexName)
     // As the index is closed, we snapshot every file.
-    val files = originDir.list
+    val files = Option(originDir.list).map(_.toSeq.asJavaCollection).orNull
     try {
-      ExternalSnapshotDeletionPolicy.snapshot(originDir, new File(snapshotDir), files.toSeq.asJavaCollection)
+      ExternalSnapshotDeletionPolicy.snapshot(originDir, new File(snapshotDir), files)
       'ok
     } catch {
       case e: IllegalStateException =>
