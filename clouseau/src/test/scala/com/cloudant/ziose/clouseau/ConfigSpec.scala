@@ -7,6 +7,7 @@ import com.cloudant.ziose.core.Exponent
 import com.cloudant.ziose.otp.OTPNodeConfig
 import com.cloudant.ziose.test.helpers.TestRunner
 import org.junit.runner.RunWith
+import pureconfig.ConfigSource
 import pureconfig.error.{ConvertFailure, ConfigReaderException}
 import zio.LogLevel
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
@@ -156,6 +157,25 @@ class ConfigSpec extends JUnitRunnableSpec {
               )
           ) ?? "Expect error message to contain hint of supported levels"
         )
+      ),
+      suite("configSuite for log level round trip")(
+        test("Every log level is read back from its printed form") {
+          val levels = List(
+            LogLevel.All,
+            LogLevel.Fatal,
+            LogLevel.Error,
+            LogLevel.Warning,
+            LogLevel.Info,
+            LogLevel.Debug,
+            LogLevel.Trace,
+            LogLevel.None
+          )
+          val reread = levels.map { level =>
+            val printed = AppCfg.logConfigurationWriter.to(LogConfiguration(level = level)).render()
+            ConfigSource.string(printed).load[LogConfiguration](AppCfg.logConfigurationReader).map(_.level)
+          }
+          assertTrue(reread == levels.map(Right(_)))
+        }
       ),
       suite("configSuite for cookie")(
         test("Cookie is hidden in toString") {

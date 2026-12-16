@@ -94,7 +94,20 @@ object LogConfiguration {
         )
     }
 
-  def prettyPrint(level: LogLevel): String = level.label
+  // The names accepted by `parse`, so that a printed configuration can be read back
+  // (`LogLevel.label` would give `WARN` and `OFF`)
+  def prettyPrint(level: LogLevel): String =
+    level match {
+      case LogLevel.All     => "all"
+      case LogLevel.Fatal   => "fatal"
+      case LogLevel.Error   => "error"
+      case LogLevel.Warning => "warning"
+      case LogLevel.Info    => "info"
+      case LogLevel.Debug   => "debug"
+      case LogLevel.Trace   => "trace"
+      case LogLevel.None    => "none"
+      case other            => other.label.toLowerCase(java.util.Locale.ROOT)
+    }
 }
 
 final case class ClouseauConfiguration(
