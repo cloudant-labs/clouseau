@@ -6,6 +6,7 @@ package com.cloudant.ziose.clouseau
 import com.cloudant.ziose.core.{ActorFactory, EngineWorker, Node}
 import com.cloudant.ziose.otp.OTPLayers
 import com.cloudant.ziose.scalang.ScalangMeterRegistry
+import pureconfig.error.ConfigReaderException
 import zio.{&, RIO, Scope, Task, ZIO, ZIOAppArgs, ZIOAppDefault, Runtime, RuntimeFlag}
 
 object Main extends ZIOAppDefault {
@@ -57,14 +58,11 @@ object Main extends ZIOAppDefault {
     } yield ()
   }
 
-  private def patchConfig(config: Configuration): Task[Configuration] =
+  private[clouseau] def patchConfig(config: Configuration): Task[Configuration] =
     for {
       parseResult <- AppCfg.patchClouseauConfig(config.clouseau)
       patchResult <- parseResult.fold(
-        err =>
-          for {
-            _ <- ZIO.logDebug(s"Parse error while reading system properties: $err - ignoring system properties")
-          } yield config,
+        err => ZIO.fail(ConfigReaderException[PropertyConfiguration](err)),
         patchedClouseauConfig => ZIO.succeed(config.copy(clouseau = patchedClouseauConfig))
       )
     } yield patchResult
