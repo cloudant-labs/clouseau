@@ -7,6 +7,7 @@ import com.cloudant.ziose.otp.OTPNodeConfig
 import com.cloudant.ziose.test.helpers.TestRunner
 import org.junit.runner.RunWith
 import pureconfig.ConfigReader
+import pureconfig.error.ConfigReaderException
 import zio.test.Assertion.{anything, isSubtype}
 import zio.test.TestSystem.Data
 import zio.test.{assert, _}
@@ -119,6 +120,32 @@ class MainSpec extends JUnitRunnableSpec {
       )
     )
   }
+
+  val badOverrideSuite: Spec[Any, Throwable] =
+    suite("Invalid system property overrides")(
+      test("An override of the wrong type fails startup") {
+        for {
+          exit <- Main.patchConfig(Configuration()).exit
+        } yield assertTrue(
+          exit.is(_.failure).isInstanceOf[ConfigReaderException[_]],
+          exit.is(_.failure).getMessage.contains("clouseau.max_indexes_open")
+        )
+      }.provideLayer(TestSystem.live(Data(properties = Map("clouseau.max_indexes_open" -> "many")))),
+      test("A bad override fails startup even when other overrides are valid") {
+        for {
+          exit <- Main.patchConfig(Configuration()).exit
+        } yield assertTrue(exit.isFailure)
+      }.provideLayer(
+        TestSystem.live(
+          Data(properties = Map("clouseau.max_indexes_open" -> "5", "clouseau.commit_interval_secs" -> "x"))
+        )
+      ),
+      test("Valid overrides are applied") {
+        for {
+          cfg <- Main.patchConfig(Configuration())
+        } yield assertTrue(cfg.clouseau.max_indexes_open == 5)
+      }.provideLayer(TestSystem.live(Data(properties = Map("clouseau.max_indexes_open" -> "5"))))
+    )
 
   val defaultConfigFile: File = Paths.get(".", "clouseau.conf").toFile
   val testNodeName: String    = "TestNodeName"
@@ -238,7 +265,7 @@ class MainSpec extends JUnitRunnableSpec {
     )
 
   def spec: Spec[Any, Throwable] =
-    suite("MainSpec")(getConfigSuite, mergeConfigWithPropsSuite, boostrapSuite)
+    suite("MainSpec")(getConfigSuite, mergeConfigWithPropsSuite, badOverrideSuite, boostrapSuite)
 }
 
 /**
