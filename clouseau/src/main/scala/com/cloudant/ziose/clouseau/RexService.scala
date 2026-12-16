@@ -45,11 +45,11 @@ import core.{ActorBuilder, ActorConstructor, ProcessContext}
 import core.Codec._
 import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
-class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter[_, _]) extends Service(ctx) {
+class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter) extends Service(ctx) {
   var ctrl: Option[ClouseauControl[_]] = None
 
   override def handleInit(): Unit = {
-    ctrl = Some(new ClouseauControl(adapter.ctx.asInstanceOf[ProcessContext].worker, ClouseauTypeFactory))
+    ctrl = Some(new ClouseauControl(adapter.ctx.worker, ClouseauTypeFactory))
   }
 
   override def handleCall(tag: (Pid, Any), msg: Any): Any = {
@@ -186,7 +186,7 @@ class RexService(ctx: ServiceContext[None.type])(implicit adapter: Adapter[_, _]
 }
 
 private object RexService extends ActorConstructor[RexService] {
-  private def make(
+  def make(
     node: SNode,
     service_context: ServiceContext[None.type]
   ): ActorBuilder.Builder[RexService, State.Spawnable] = {
@@ -200,18 +200,4 @@ private object RexService extends ActorConstructor[RexService] {
       .build(this)
   }
 
-  def start(
-    node: SNode
-  )(implicit
-    adapter: Adapter[_, _]
-  ): Any = {
-    val ctx: ServiceContext[None.type] = {
-      new ServiceContext[None.type] { val args: None.type = None }
-    }
-    node.spawnService[RexService, None.type](make(node, ctx)) match {
-      case core.Success(actor) =>
-        (Symbol("ok"), Pid.toScala(actor.self.pid))
-      case core.Failure(reason) => reason
-    }
-  }
 }

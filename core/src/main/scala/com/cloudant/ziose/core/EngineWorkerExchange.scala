@@ -10,7 +10,7 @@ class EngineWorkerExchange private (
     for {
       maybeActor <- getActor(key)
       i          <- maybeActor match {
-        case Some(actor) => ProcessInfo.from(actor).map(Some(_))
+        case Some(actor) => ProcessInfo.fromOption(actor)
         case None        => ZIO.succeed(None)
       }
     } yield i

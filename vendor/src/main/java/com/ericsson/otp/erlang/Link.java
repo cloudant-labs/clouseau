@@ -58,6 +58,12 @@ class Link {
         this.unlinking = unlink_id;
     }
 
+    // Symmetric, consistent with hashCode(): Links keys on the unordered pair.
+    @Override
+    public boolean equals(final Object o) {
+        return o instanceof Link && equals(((Link) o).local, ((Link) o).remote);
+    }
+
     @Override
     public int hashCode() {
         if (hashCodeValue == 0) {

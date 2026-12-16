@@ -33,29 +33,6 @@ The classes carried over from Clouseau 2.x are not subject to this style guide s
   ```
 11. Consider regular class as your first choice. Use case classes only when you model immutable data or need pattern matching. The case class was designed for that use case.
 
-# Experiments package
-
-Experiments are self-contained one-off Scala files and therefore there are additional requirements to them.
-
-1. They shouldn't leak classes out of an experiment file (except `main`).
-  You can achieve that by including experiment id into package name.
-  ```scala
-  /*
-   * Running from sbt
-   * experiments/runMain com.cloudant.ziose.experiments.actorFactory.Main
-   */
-
-  package com.cloudant.ziose.experiments.actorFactory
-
-  object Main extends ZIOAppDefault {
-    ...
-  }
-  ```
-
-2. Every experiment file should contain description of all manual steps that need to be taken to reproduce experiment. Assume that they would need to be reproduced by someone not experienced with the code base and tooling.
-3. Use logging facility to print debugging information onto terminal
-4. Inside of experiments package you can violate normally applicable style guide rules (modulo rules defined specifically for experiments package).
-
 ## Using log facility
 
 ```scala

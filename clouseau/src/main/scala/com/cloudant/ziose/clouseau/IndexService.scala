@@ -53,7 +53,11 @@ import Utils.ensureElementsType
 import java.lang.Throwable
 import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.core.Codec
+import com.cloudant.ziose.core.EngineWorker
+import com.cloudant.ziose.core.Node
+import zio.Cause
 import zio.ZIO
+import zio.&
 import java.time.temporal.ChronoUnit
 import java.time.Instant
 import zio.Duration
@@ -79,7 +83,7 @@ case object InvalidReader extends Exception
 
 case class FieldSchema(docValuesType: DocValuesType, pointDimensionCount: Int, indexOptions: IndexOptions)
 
-class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adapter[_, _]) extends Service(ctx) with Instrumented {
+class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adapter) extends Service(ctx) with Instrumented {
   import IndexService._
 
   var lazyReader: Option[DirectoryReader] = None
@@ -105,20 +109,26 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
   val parSearchTimeOutCount = metrics.counter("partition_search.timeout.count")
 
   // Start committer heartbeat
-  val commitInterval = ctx.args.config.getInt("commit_interval_secs", 30)
-  val timeAllowed = ctx.args.config.getLong("clouseau.search_allowed_timeout_msecs", 5000)
-  val countFieldsEnabled = ctx.args.config.getBoolean("clouseau.count_fields", false)
+  val commitInterval = ctx.args.config.clouseau.commit_interval_secs
+  val timeAllowed = ctx.args.config.clouseau.search_allowed_timeout_msecs
+  val countFieldsEnabled = ctx.args.config.clouseau.count_fields
 
-  val concurrentSearchEnabled = ctx.args.config.getBoolean("clouseau.concurrent_search_enabled", false)
-  val concurrentSearchLimit = ctx.args.config.getInt("clouseau.concurrent_search_limit", 1000)
-
+  val concurrentSearchEnabled = ctx.args.config.clouseau.concurrent_search_enabled
+  val concurrentSearchLimit = ctx.args.config.clouseau.concurrent_search_limit
   // Check if the index is idle and optionally close it if there is no activity between
   //Two consecutive idle status checks.
-  val closeIfIdleEnabled = ctx.args.config.getBoolean("clouseau.close_if_idle", false)
-  val idleTimeout = ctx.args.config.getInt("clouseau.idle_check_interval_secs", 300)
-  val lruUpdateInterval = ctx.args.config.getInt("clouseau.lru_update_interval_msecs", 1000)
+  val closeIfIdleEnabled = ctx.args.config.clouseau.close_if_idle
+  val idleTimeout = ctx.args.config.clouseau.idle_check_interval_secs
+  val lruUpdateInterval = ctx.args.config.clouseau.lru_update_interval_msecs
   // Set initial default to be in the past so we don't miss first LRU update
   var lastLRUUpdate = Instant.now().minus(Duration.fromMillis(lruUpdateInterval * 2))
+  // The index manager evicts the least recently used index when it is over capacity, but it only
+  // learns about activity every lruUpdateInterval. Dreyfus holds this pid across the whole
+  // await/search/update sequence of a request, so closing an index that served a call within that
+  // interval fails requests that are still using it. Such an eviction waits until the index is quiet.
+  // Activity is stamped when a call finishes, and searches still running on other fibers count as busy.
+  @volatile var lastCallNanos = System.nanoTime()
+  var lruClosePending = false
 
   val fieldSchemaCache = scala.collection.mutable.Map[String, FieldSchema]()
 
@@ -156,7 +166,11 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       lastLRUUpdate = now
       send('main, ('touch_lru, ctx.args.name))
     }
-    internalHandleCall(tag, msg)
+    try {
+      internalHandleCall(tag, msg)
+    } finally {
+      lastCallNanos = System.nanoTime()
+    }
   }
 
   // TODO the ClouseauTypeFactory should happen elsewhere
@@ -169,6 +183,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
                   val result = search(request)
                   Service.reply(tag, result)
                 } finally {
+                  lastCallNanos = System.nanoTime()
                   concurrentRequests.decrementAndGet()
                 }
           })
@@ -247,6 +262,11 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
   override def handleInfo(msg: Any) = msg match {
     case 'close =>
       exit(msg)
+    case ('close, 'lru) =>
+      closeForLRU()
+    case 'lru_close_retry =>
+      lruClosePending = false
+      closeForLRU()
     case ('close, reason) =>
       exit(reason)
     case ('close_if_idle) =>
@@ -281,11 +301,20 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       exit('commit_failed)
   }
 
+  private def closeForLRU(): Unit = {
+    val quietMs = if (concurrentRequests.get() > 0) 0L else (System.nanoTime() - lastCallNanos) / 1000000
+    if (quietMs >= lruUpdateInterval) {
+      exit('lru)
+    } else if (!lruClosePending) {
+      lruClosePending = true
+      sendAfter(self.pid, 'lru_close_retry, lruUpdateInterval - quietMs)
+    }
+  }
+
   def countFields() = {
     if (countFieldsEnabled) {
       val leaves = reader.leaves().iterator()
-      val warningThreshold = ctx.args.config.
-        getInt("clouseau.field_count_warn_threshold", 5000)
+      val warningThreshold = ctx.args.config.clouseau.field_count_warn_threshold
       val fields = new HashSet[String]()
       while (leaves.hasNext() && fields.size <= warningThreshold) {
         val fieldInfoIter = leaves.next.reader().getFieldInfos().iterator()
@@ -991,43 +1020,81 @@ object IndexService {
   val FP = """([-+]?[0-9]+(?:\.[0-9]+)?)"""
   val DISTANCE_RE = "^([-+])?<distance,([\\.\\w]+),([\\.\\w]+),%s,%s,(mi|km)>$".format(FP, FP).r
 
-  def start(node: SNode, config: Configuration, path: String, options: AnalyzerOptions)(implicit adapter: Adapter[_, _]): Any = {
-    val rootDir = new File(config.getString("clouseau.dir", "target/indexes"))
+  private def buildArgs(config: Configuration, path: String, options: AnalyzerOptions)(implicit
+    adapter: Adapter
+  ): Either[Any, IndexServiceArgs] = {
+    val rootDir = new File(config.clouseau.dir)
     val dir = newDirectory(config.clouseau, new File(rootDir, path))
     try {
-      init(node, config, path, options, dir)
+      initArgs(config, path, options, dir)
     } catch {
-      case e: IllegalArgumentException => ('error, e.getMessage)
+      case e: IllegalArgumentException => Left(('error, Option(e.getMessage).getOrElse(e.toString)))
       case _: FileNotFoundException | _: EOFException => {
         logger.error(s"Index ${path} is corrupted and will be rebuilt")
         for (file <- dir.listAll) {
           dir.deleteFile(file)
         }
-        init(node, config, path, options, dir)
+        initArgs(config, path, options, dir)
       }
       case e: IOException => {
-        ('error, e.getMessage)
+        Left(('error, Option(e.getMessage).getOrElse(e.toString)))
       }
     }
   }
 
-  private def init(node: SNode, config: Configuration, path: String, options: AnalyzerOptions, dir: FSDirectory)(implicit adapter: Adapter[_, _]): Any = {
+  private def initArgs(config: Configuration, path: String, options: AnalyzerOptions, dir: FSDirectory): Either[Any, IndexServiceArgs] = {
     SupportedAnalyzers.createAnalyzer(options) match {
-        case Some(analyzer) =>
-          val queryParser = new ClouseauQueryParser("default", analyzer)
-          val writerConfig = new IndexWriterConfig(analyzer)
-          writerConfig.setUseCompoundFile(false)
-          writerConfig.setIndexDeletionPolicy(new ExternalSnapshotDeletionPolicy(dir))
-          val writer = new IndexWriter(dir, writerConfig)
-          IndexServiceBuilder.start(node, IndexServiceArgs(config, path, queryParser, writer))
-        case None =>
-          ('error, 'no_such_analyzer)
+      case Some(analyzer) =>
+        val queryParser = new ClouseauQueryParser("default", analyzer)
+        val writerConfig = new IndexWriterConfig(analyzer)
+        writerConfig.setUseCompoundFile(false)
+        writerConfig.setIndexDeletionPolicy(new ExternalSnapshotDeletionPolicy(dir))
+        val writer = new IndexWriter(dir, writerConfig)
+        Right(IndexServiceArgs(config, path, queryParser, writer))
+      case None =>
+        Left(('error, 'no_such_analyzer))
+    }
+  }
+
+  def openZIO(
+    node: ClouseauNode,
+    config: Configuration,
+    path: String,
+    options: AnalyzerOptions
+  )(implicit adapter: Adapter): ZIO[Node & EngineWorker, Nothing, Any] = {
+    val spawnOrError: ZIO[Node & EngineWorker, Throwable, Any] =
+      ZIO.uninterruptibleMask { restore =>
+        for {
+          built <- ZIO.attemptBlocking(buildArgs(config, path, options))
+          result <- built match {
+            case Right(serviceArgs) =>
+              val serviceCtx = new ServiceContext[IndexServiceArgs] { val args = serviceArgs }
+              val spawned = node
+                .spawnServiceZIO[IndexService, IndexServiceArgs](IndexServiceBuilder.make(node, serviceCtx))
+                .map(actor => ('ok, Pid.toScala(actor.self.pid)))
+              restore(spawned)
+                .catchAll { error =>
+                  ZIO.attempt(serviceArgs.writer.rollback()).ignore.as(('error, error.toString))
+                }
+                .onInterrupt(ZIO.attempt(serviceArgs.writer.rollback()).ignore)
+            case Left(errorTerm) =>
+              ZIO.succeed(errorTerm)
+          }
+        } yield result
       }
+    spawnOrError.catchAllCause { cause =>
+      if (cause.isInterrupted) ZIO.failCause(cause.stripFailures)
+      else ZIO.succeed(('error, causeMessage(cause)))
+    }
+  }
+
+  private def causeMessage(cause: Cause[Throwable]): String = {
+    val t = cause.squash
+    Option(t.getMessage).getOrElse(t.toString)
   }
 
   private def newDirectory(config: ClouseauConfiguration, path: File): FSDirectory = {
-    val dirClassName = config.getString("clouseau.dir_class",
-      "org.apache.lucene.store.NIOFSDirectory")
+    val dirClassName = config.dir_class
     val dirClass = Class.forName(dirClassName)
     val dirCtor = dirClass.getConstructor(classOf[Path])
     dirCtor.newInstance(path.toPath()).asInstanceOf[FSDirectory]

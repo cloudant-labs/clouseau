@@ -48,8 +48,8 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
       // we know our exchange holds AddressableActor instances
       val actor = it.asInstanceOf[AddressableActor[A, _ <: ProcessContext]]
       for {
-        info <- ProcessInfo.from(actor)
-        _ = acc.add(info, valueFun(info))
+        info <- ProcessInfo.fromOption(actor)
+        _ = info.foreach(i => acc.add(i, valueFun(i)))
       } yield ()
     }) *> ZIO.succeed(acc.asList.unzip._1)
   }
