@@ -182,6 +182,39 @@ class MainSpec extends JUnitRunnableSpec {
           } yield assertTrue(exitCode.isFailure)
         }.provideEnvironment(ZEnvironment(ZIOAppArgs(Chunk("src/test/resources/testApp.conf"))))
           .provideLayer(TestSystem.live(Data(properties = Map("node" -> "3")))),
+        test("Node index uses every trailing digit, not just the last one") {
+          assertTrue(
+            AppCfg.parseNodeIndex("node1") == Right(0),
+            AppCfg.parseNodeIndex("node2") == Right(1),
+            AppCfg.parseNodeIndex("node10") == Right(9),
+            AppCfg.parseNodeIndex("node11") == Right(10),
+            AppCfg.parseNodeIndex("node12") == Right(11),
+            AppCfg.parseNodeIndex("7") == Right(6)
+          )
+        },
+        test("Node index rejects names without a positive number") {
+          assertTrue(
+            AppCfg.parseNodeIndex("").isLeft,
+            AppCfg.parseNodeIndex("node").isLeft,
+            AppCfg.parseNodeIndex("node0").isLeft,
+            AppCfg.parseNodeIndex("node1x").isLeft,
+            AppCfg.parseNodeIndex("node99999999999").isLeft
+          )
+        },
+        test("Clouseau reports an invalid node property as a failure, not a defect") {
+          for {
+            exit <- AppCfg.makeConfig().exit
+          } yield assertTrue(
+            exit.is(_.failure).getMessage.contains("Usage: -Dnode=node<number>")
+          )
+        }.provideEnvironment(ZEnvironment(ZIOAppArgs(Chunk("src/test/resources/testApp.conf"))))
+          .provideLayer(TestSystem.live(Data(properties = Map("node" -> "abc")))),
+        test("Clouseau does not mistake node11 for node1") {
+          for {
+            exit <- AppCfg.makeConfig().exit
+          } yield assertTrue(exit.is(_.failure).getMessage.contains("Invalid index 11"))
+        }.provideEnvironment(ZEnvironment(ZIOAppArgs(Chunk("src/test/resources/testApp.conf"))))
+          .provideLayer(TestSystem.live(Data(properties = Map("node" -> "node11")))),
         test("Node index defaults to 0 if not set in system properties") {
           for {
             config <- AppCfg.makeConfig()

@@ -276,6 +276,17 @@ object AppCfg {
     }
   }
 
+  private val NodeNumber = """.*?(\d+)""".r
+
+  /**
+   * Converts a `-Dnode=node<number>` value into a zero based index into the `config` list.
+   */
+  private[clouseau] def parseNodeIndex(nodeName: String): Either[String, Int] =
+    nodeName match {
+      case NodeNumber(digits) if digits.toIntOption.exists(_ >= 1) => Right(digits.toInt - 1)
+      case _ => Left(s"Invalid node property value '$nodeName'. Usage: -Dnode=node<number>")
+    }
+
   private def getNodeIndex: Task[Int] = {
     import scala.jdk.CollectionConverters._
     for {
@@ -283,15 +294,8 @@ object AppCfg {
       nodeIndexProperty <- ZIO.attempt(
         ConfigSource.fromConfig(ConfigFactory.parseMap(properties.asJava)).loadOrThrow[NodeIndexProperty]
       )
-    } yield {
-      val NodeIndexProperty(nodeName) = nodeIndexProperty
-      nodeName match {
-        case _ if nodeName.nonEmpty && nodeName.last.isDigit =>
-          nodeName.last - '1'
-        case _ =>
-          throw new IllegalArgumentException(s"Invalid node property value '$nodeName'. Usage: -Dnode=node<digit>")
-      }
-    }
+      index <- ZIO.fromEither(parseNodeIndex(nodeIndexProperty.node)).mapError(new IllegalArgumentException(_))
+    } yield index
   }
 
   def patchClouseauConfig(config: ClouseauConfiguration): Task[ConfigReader.Result[ClouseauConfiguration]] = {
