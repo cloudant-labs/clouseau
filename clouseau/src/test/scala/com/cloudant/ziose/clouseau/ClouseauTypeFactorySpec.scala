@@ -95,10 +95,30 @@ class ClouseauTypeFactorySpec extends JUnitRunnableSpec {
     )
   }
 
+  // Locale.setDefault is JVM wide; tests in this module don't run in parallel
+  val localeSuite: Spec[Any, Throwable] = {
+    suite("Locale independence")(
+      test("termvector option is parsed the same in the Turkish locale") {
+        val previous = java.util.Locale.getDefault
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+        val parsed =
+          try
+            List("with_positions", "with_offsets", "with_positions_offsets").map(v =>
+              toTermVector(Map("termvector" -> v))
+            )
+          finally java.util.Locale.setDefault(previous)
+        assert(parsed)(
+          equalTo(List(TermVector.WITH_POSITIONS, TermVector.WITH_OFFSETS, TermVector.WITH_POSITIONS_OFFSETS))
+        )
+      }
+    )
+  }
+
   def spec: Spec[Any, Throwable] = {
     suite("ClouseauTypeFactorySpec")(
       termEncodingSuite,
-      legacySuite
+      legacySuite,
+      localeSuite
     ) @@ TestAspect.timeout(TIMEOUT_SUITE)
   }
 }

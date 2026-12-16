@@ -18,7 +18,7 @@ object LogOutput {
   case object Syslog extends LogOutput
 
   def parse(value: String): Either[FailureReason, LogOutput] =
-    value.trim().toUpperCase() match {
+    value.trim().toUpperCase(java.util.Locale.ROOT) match {
       case "STDOUT" => Right(Stdout)
       case "SYSLOG" => Right(Syslog)
       case _        =>
@@ -44,7 +44,7 @@ object LogFormat {
   case object JSON extends LogFormat
 
   def parse(value: String): Either[FailureReason, LogFormat] =
-    value.trim().toUpperCase() match {
+    value.trim().toUpperCase(java.util.Locale.ROOT) match {
       case "RAW"  => Right(Raw)
       case "TEXT" => Right(Text)
       case "JSON" => Right(JSON)
@@ -75,7 +75,7 @@ final case class LogConfiguration(
 
 object LogConfiguration {
   def parse(value: String): Either[FailureReason, LogLevel] =
-    value.trim().toUpperCase match {
+    value.trim().toUpperCase(java.util.Locale.ROOT) match {
       case "ALL"     => Right(LogLevel.All)
       case "FATAL"   => Right(LogLevel.Fatal)
       case "ERROR"   => Right(LogLevel.Error)
@@ -135,7 +135,7 @@ object SyslogProtocol {
   case object UDP extends SyslogProtocol
 
   def parse(value: String): Either[FailureReason, SyslogProtocol] =
-    value.trim().toUpperCase() match {
+    value.trim().toUpperCase(java.util.Locale.ROOT) match {
       case "TCP" => Right(TCP)
       case "UDP" => Right(UDP)
       case _     =>

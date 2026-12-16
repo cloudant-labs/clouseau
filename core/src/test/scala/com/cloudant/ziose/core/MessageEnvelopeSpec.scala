@@ -74,9 +74,26 @@ class MessageEnvelopeSpec extends JUnitRunnableSpec {
     }
   )
 
+  // Locale.setDefault is JVM wide; tests in this module don't run in parallel
+  def withDefaultLocale[A](locale: java.util.Locale)(body: => A): A = {
+    val previous = java.util.Locale.getDefault
+    java.util.Locale.setDefault(locale)
+    try body
+    finally java.util.Locale.setDefault(previous)
+  }
+
+  val localeSuite = suite("localeSuite")(
+    test("camelToUnderscores does not depend on the default locale") {
+      val names   = List("InvalidReader", "IndexNotFound", "SearchTimeout")
+      val turkish = withDefaultLocale(java.util.Locale.forLanguageTag("tr-TR"))(names.map(Codec.camelToUnderscores))
+      assertTrue(turkish == List("invalid_reader", "index_not_found", "search_timeout"))
+    }
+  )
+
   def spec: Spec[Any with Scope, Throwable] = {
     suite("MessageEnvelopeSpec")(
-      exceptionsSuite
+      exceptionsSuite,
+      localeSuite
     )
   }
 }

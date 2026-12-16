@@ -475,7 +475,7 @@ object Codec {
   def camelToUnderscores(name: String) = "[A-Z\\d]".r
     .replaceAllIn(
       name,
-      m => "_" + m.group(0).toLowerCase()
+      m => "_" + m.group(0).toLowerCase(java.util.Locale.ROOT)
     )
     .stripPrefix("_")
 

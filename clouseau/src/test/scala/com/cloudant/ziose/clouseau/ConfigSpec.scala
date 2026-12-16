@@ -157,6 +157,28 @@ class ConfigSpec extends JUnitRunnableSpec {
           ) ?? "Expect error message to contain hint of supported levels"
         )
       ),
+      suite("configSuite for locale independence")(
+        test("Log settings are parsed the same in the Turkish locale") {
+          // Locale.setDefault is JVM wide; tests in this module don't run in parallel
+          val previous = java.util.Locale.getDefault
+          java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+          val parsed =
+            try
+              (
+                List("info", "warning", "debug").map(LogConfiguration.parse),
+                LogOutput.parse("syslog"),
+                LogFormat.parse("json"),
+                SyslogProtocol.parse("udp")
+              )
+            finally java.util.Locale.setDefault(previous)
+          assertTrue(
+            parsed._1 == List(Right(LogLevel.Info), Right(LogLevel.Warning), Right(LogLevel.Debug)),
+            parsed._2 == Right(LogOutput.Syslog),
+            parsed._3 == Right(LogFormat.JSON),
+            parsed._4 == Right(SyslogProtocol.UDP)
+          )
+        }
+      ),
       suite("configSuite for cookie")(
         test("Cookie is hidden in toString") {
           assertTrue(!OTPNodeConfig(cookie = "testcookie").toString.contains("testcookie"))
