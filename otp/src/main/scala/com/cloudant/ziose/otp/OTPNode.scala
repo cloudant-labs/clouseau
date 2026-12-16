@@ -48,7 +48,8 @@ object OTPNode {
       service <-
         for {
           _           <- ZIO.logDebug(s"Creating OtpNode($cfg)")
-          nodeProcess <- NodeProcess.make(name, cfg.cookie, queue, accessKey, cfg.ping_timeout)
+          cookie      <- cfg.cookie.fold(ZIO.attempt(OTPCookie.findOrGenerateCookie))(ZIO.succeed(_))
+          nodeProcess <- NodeProcess.make(name, cookie, queue, accessKey, cfg.ping_timeout)
           fiber       <- nodeProcess.stream.runDrain.fork
           nodeScope   <- ZIO.scope
           service = unsafeMake(fiber, queue, nodeProcess, nodeScope, factory, ctx)

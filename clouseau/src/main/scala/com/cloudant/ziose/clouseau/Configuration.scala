@@ -224,7 +224,7 @@ object AppCfg {
 
   implicit val otpNodeConfigReader: ConfigReader[OTPNodeConfig] = deriveReader
   implicit val otpNodeConfigWriter: ConfigWriter[OTPNodeConfig] =
-    deriveWriter[OTPNodeConfig].contramap(c => c.copy(cookie = "****"))
+    deriveWriter[OTPNodeConfig].contramap(c => c.copy(cookie = c.cookie.map(_ => "****")))
 
   implicit val exponentReader: ConfigReader[Exponent] = ConfigReader[Int].emap(CapacityConfiguration.validateExponent)
   implicit val exponentWriter: ConfigWriter[Exponent] = deriveWriter

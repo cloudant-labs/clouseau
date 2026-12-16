@@ -177,11 +177,23 @@ class ConfigSpec extends JUnitRunnableSpec {
       ),
       suite("configSuite for cookie")(
         test("Cookie is hidden in toString") {
-          assertTrue(!OTPNodeConfig(cookie = "testcookie").toString.contains("testcookie"))
+          assertTrue(!OTPNodeConfig(cookie = Some("testcookie")).toString.contains("testcookie"))
+        },
+        test("Cookie is not looked up or generated while building the default config") {
+          assertTrue(OTPNodeConfig().cookie.isEmpty, Configuration().node.cookie.isEmpty)
+        },
+        test("Cookie is optional in the config file") {
+          for {
+            withCookie    <- AppCfg.fromHoconFile("src/test/resources/testApp.conf")
+            withoutCookie <- AppCfg.fromHoconFile("src/test/resources/testNoCookieApp.conf")
+          } yield assertTrue(
+            withCookie.config.head.node.cookie == Some("cookie"),
+            withoutCookie.config.head.node.cookie.isEmpty
+          )
         },
         test("Cookie is hidden in JSON format") {
           assertTrue(
-            !AppCfg.otpNodeConfigWriter.to(OTPNodeConfig(cookie = "testcookie")).render().contains("testcookie")
+            !AppCfg.otpNodeConfigWriter.to(OTPNodeConfig(cookie = Some("testcookie"))).render().contains("testcookie")
           )
         }
       )
