@@ -72,6 +72,52 @@ class LinksSpec {
     assertArrayEquals(Array[AnyRef](c), links.remotePids().asInstanceOf[Array[AnyRef]])
   }
 
+  // remotePids() sizes its array from the active count, so any removal path that
+  // lets the count drift shows up as a null slot or an exception here.
+  @Test def everyRemovalKeepsTheActiveCountInStep(): Unit = {
+    val links = new Links(10)
+    val c     = pid("couchdb@host", 3)
+    val onlyC = Array[AnyRef](c)
+    links.addLink(a, c, true)
+
+    links.addLink(a, b, true)
+    assertTrue(links.removeActiveLink(a, b))
+    assertArrayEquals(onlyC, links.remotePids().asInstanceOf[Array[AnyRef]])
+
+    links.addLink(a, b, true)
+    links.setUnlinking(a, b, 7L)
+    assertArrayEquals(onlyC, links.remotePids().asInstanceOf[Array[AnyRef]])
+    assertFalse(links.removeLink(a, b))
+    assertArrayEquals(onlyC, links.remotePids().asInstanceOf[Array[AnyRef]])
+
+    links.addLink(a, b, true)
+    links.setUnlinking(a, b, 8L)
+    assertTrue(links.removeUnlinkingLink(a, b, 8L))
+    assertArrayEquals(onlyC, links.remotePids().asInstanceOf[Array[AnyRef]])
+    assertEquals(1, links.size())
+  }
+
+  @Test def anUnlinkIdOfZeroChangesNothing(): Unit = {
+    val links = new Links(10)
+    links.addLink(a, b, true)
+    assertFalse(links.setUnlinking(a, b, 0L))
+    assertFalse(links.removeUnlinkingLink(a, b, 0L))
+    assertEquals(1, links.size())
+    assertArrayEquals(Array[AnyRef](b), links.remotePids().asInstanceOf[Array[AnyRef]])
+  }
+
+  @Test def lookupsDoNotDependOnTheOrderOfThePair(): Unit = {
+    val links = new Links(10)
+    links.addLink(a, b, true)
+    assertTrue(links.setUnlinking(b, a, 7L))
+    assertTrue(links.removeUnlinkingLink(b, a, 7L))
+    links.addLink(b, a, true)
+    assertTrue(links.removeActiveLink(a, b))
+    links.addLink(a, b, true)
+    assertTrue(links.removeLink(b, a))
+    assertEquals(0, links.size())
+  }
+
   @Test def clearLinksReturnsEverythingIncludingUnlinking(): Unit = {
     val links = new Links(10)
     assertNull(links.clearLinks())
