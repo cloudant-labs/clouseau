@@ -7,8 +7,9 @@ import com.cloudant.ziose.core.Exponent
 import com.cloudant.ziose.otp.OTPNodeConfig
 import com.cloudant.ziose.test.helpers.TestRunner
 import org.junit.runner.RunWith
+import pureconfig.ConfigSource
 import pureconfig.error.{ConvertFailure, ConfigReaderException}
-import zio.LogLevel
+import zio.{LogLevel, durationInt}
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import zio.test._
 
@@ -155,6 +156,23 @@ class ConfigSpec extends JUnitRunnableSpec {
                   .contains("ALL|FATAL|ERROR|WARNING|INFO|DEBUG|TRACE|NONE")
               )
           ) ?? "Expect error message to contain hint of supported levels"
+        )
+      ),
+      suite("configSuite for node ping settings")(
+        test("ping_timeout and ping_interval are read from the config file")(
+          for {
+            appCfg <- AppCfg.fromHoconFile("src/test/resources/testPingSettings.conf")
+          } yield {
+            val node = appCfg.config.head.node
+            assertTrue(node.ping_timeout == 7.seconds, node.ping_interval == 2.minutes)
+          }
+        ),
+        test("ping settings survive a write and read round trip")(
+          for {
+            appCfg <- AppCfg.fromHoconFile("src/test/resources/testPingSettings.conf")
+            rendered = AppCfg.otpNodeConfigWriter.to(appCfg.config.head.node.copy(ping_timeout = 1500.millis)).render()
+            reread   = ConfigSource.string(rendered).load[OTPNodeConfig](AppCfg.otpNodeConfigReader)
+          } yield assertTrue(reread.map(n => (n.ping_timeout, n.ping_interval)) == Right((1500.millis, 2.minutes)))
         )
       ),
       suite("configSuite for cookie")(

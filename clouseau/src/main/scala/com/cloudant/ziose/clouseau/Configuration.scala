@@ -9,6 +9,7 @@ import pureconfig.generic.ProductHint
 import zio.{LogLevel, System, Task, ZIO, ZIOAppArgs}
 
 import java.nio.file.Paths
+import scala.concurrent.duration.FiniteDuration
 
 sealed abstract class LogOutput
 sealed abstract class LogFormat
@@ -212,6 +213,13 @@ object AppCfg {
   import pureconfig._
   import pureconfig.generic.semiauto._
 
+  // Without a duration reader pureconfig would expect ISO-8601 (`PT1S`) for
+  // `ping_timeout`/`ping_interval`, while the documented form is `1 seconds`.
+  implicit val durationReader: ConfigReader[zio.Duration] =
+    ConfigReader[FiniteDuration].map(zio.Duration.fromScala)
+  implicit val durationWriter: ConfigWriter[zio.Duration] =
+    ConfigWriter[String].contramap(d => s"${d.toMillis} ms")
+
   implicit val otpNodeConfigReader: ConfigReader[OTPNodeConfig] = deriveReader
   implicit val otpNodeConfigWriter: ConfigWriter[OTPNodeConfig] =
     deriveWriter[OTPNodeConfig].contramap(c => c.copy(cookie = "****"))
@@ -257,6 +265,7 @@ object AppCfg {
   implicit val propertyConfigurationSyntaxOptions: ProductHint[PropertyConfiguration] = ProductHint(fieldCase)
   implicit val clouseauConfigurationSyntaxOptions: ProductHint[ClouseauConfiguration] = ProductHint(fieldCase)
   implicit val appCfgSyntaxOptions: ProductHint[AppCfg]                               = ProductHint(fieldCase)
+  implicit val otpNodeConfigSyntaxOptions: ProductHint[OTPNodeConfig]                 = ProductHint(fieldCase)
 
   private val getProperties: ZIO[Any, Throwable, Map[String, String]] = for {
     properties <- System.properties
