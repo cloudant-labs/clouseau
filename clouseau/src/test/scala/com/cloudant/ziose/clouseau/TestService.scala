@@ -109,7 +109,7 @@ class TestService(ctx: ServiceContext[TestServiceArgs])(implicit adapter: Adapte
         logger.warn(s"Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, _ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, _ctx: PContext): Task[Unit] = {
     val reasonId = reason.getClass.getSimpleName
     reason match {
       case binary: Codec.EBinary =>

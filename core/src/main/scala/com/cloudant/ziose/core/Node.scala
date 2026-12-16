@@ -7,7 +7,7 @@ import zio.Trace
 trait Node {
   def spawn[A <: Actor](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
+  ): ZIO[EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
   def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, _ <: Node.Error, Boolean]
   // testing only
   def listNames(): ZIO[Node, _ <: Node.Error, List[String]]

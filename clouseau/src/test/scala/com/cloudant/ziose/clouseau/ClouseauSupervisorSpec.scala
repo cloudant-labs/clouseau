@@ -46,7 +46,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
           node             <- Utils.clouseauNode
           worker           <- ZIO.service[core.EngineWorker]
           cfg              <- Utils.defaultConfig
-          supervisor       <- ClouseauSupervisor.start(node, cfg)
+          supervisor       <- ClouseauSupervisor.start(node, cfg, worker)
           responsiveBefore <- isResponsive(supervisor, "init")
           address          <- getChild(supervisor, "init")
           _                <- ZIO.debug("The log message about 'init' crashing below is expected ----vvvv")
@@ -68,7 +68,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
           node             <- Utils.clouseauNode
           worker           <- ZIO.service[core.EngineWorker]
           cfg              <- Utils.defaultConfig
-          supervisor       <- ClouseauSupervisor.start(node, cfg)
+          supervisor       <- ClouseauSupervisor.start(node, cfg, worker)
           responsiveBefore <- isResponsive(supervisor, "main")
           address          <- getChild(supervisor, "main")
           _                <- ZIO.debug("The log message about 'manager' crashing below is expected ----vvvv")
@@ -90,7 +90,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
           node             <- Utils.clouseauNode
           worker           <- ZIO.service[core.EngineWorker]
           cfg              <- Utils.defaultConfig
-          supervisor       <- ClouseauSupervisor.start(node, cfg)
+          supervisor       <- ClouseauSupervisor.start(node, cfg, worker)
           responsiveBefore <- isResponsive(supervisor, "analyzer")
           address          <- getChild(supervisor, "analyzer")
           _                <- ZIO.debug("The log message about 'analyzer' crashing below is expected ----vvvv")
@@ -112,7 +112,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
           node             <- Utils.clouseauNode
           worker           <- ZIO.service[core.EngineWorker]
           cfg              <- Utils.defaultConfig
-          supervisor       <- ClouseauSupervisor.start(node, cfg)
+          supervisor       <- ClouseauSupervisor.start(node, cfg, worker)
           responsiveBefore <- isResponsive(supervisor, "cleanup")
           address          <- getChild(supervisor, "cleanup")
           _                <- ZIO.debug("The log message about 'cleanup' crashing below is expected ----vvvv")
@@ -134,7 +134,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
           node       <- Utils.clouseauNode
           worker     <- ZIO.service[core.EngineWorker]
           cfg        <- Utils.defaultConfig
-          supervisor <- ClouseauSupervisor.start(node, cfg)
+          supervisor <- ClouseauSupervisor.start(node, cfg, worker)
           res        <- listChildren(supervisor)
         } yield assert(res)(isSome) ?? "result should be available"
           && assertTrue(

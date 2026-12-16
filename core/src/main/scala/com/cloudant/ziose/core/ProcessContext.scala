@@ -21,7 +21,7 @@ trait ProcessContext extends ForwardWithId[Address, MessageEnvelope] with WithPr
   def forkScoped[R, E, A](effect: ZIO[R, E, A]): URIO[R, Fiber.Runtime[E, A]]
   def forkScopedWithFinalizerExit[R, E, A, R1 <: R](
     effect: ZIO[R, E, A],
-    finalizer: Exit[Any, Any] => UIO[Any]
+    finalizer: Exit[Any, Any] => URIO[R, A]
   )(implicit trace: Trace): URIO[R, Fiber.Runtime[E, A]]
   def call(msg: MessageEnvelope.Call): ZIO[Node, _ <: Node.Error, MessageEnvelope.Response]
   def cast(msg: MessageEnvelope.Cast): UIO[Unit]
@@ -36,7 +36,7 @@ trait ProcessContext extends ForwardWithId[Address, MessageEnvelope] with WithPr
   def link(msg: MessageEnvelope.Link): ZIO[Any, _ <: Node.Error, Unit]
   def monitor(monitored: Address): ZIO[Node, _ <: Node.Error, Codec.ERef]
   def demonitor(ref: Codec.ERef): UIO[Unit]
-  def start(actorLoopFiber: Fiber.Runtime[_, _]): ZIO[Any with zio.Scope, Nothing, Unit]
+  def start(actorLoopFiber: Fiber.Runtime[_, _]): UIO[Unit]
   def onExit(exit: Exit[_, _]): UIO[Unit]
   def onStop(reason: ActorResult): UIO[Unit]
 

@@ -16,9 +16,8 @@ import com.cloudant.ziose.core.{
 import com.cloudant.ziose.macros.CheckEnv
 import com.ericsson.otp.erlang.{OtpErlangPid, OtpErlangRef, OtpMbox, OtpNode}
 import zio.stream.ZStream
-import zio.{&, Duration, IO, Promise, Queue, RIO, RLayer, Schedule, Scope, Trace, UIO, URIO, ZIO, ZLayer}
+import zio.{Duration, IO, Promise, Queue, RIO, RLayer, Schedule, Scope, Trace, UIO, URIO, ZIO, ZLayer}
 import com.cloudant.ziose.core.EngineWorker
-import zio.Fiber
 import com.cloudant.ziose.core.Metrics
 
 abstract class OTPNode extends Node {
@@ -43,16 +42,17 @@ object OTPNode {
       _       <- ZIO.logDebug("Constructing")
       factory <- ZIO.service[ActorFactory]
       ctx = OTPProcessContext.builder(Symbol(name))
-      queue <- Queue.unbounded[Envelope[Command[_], _, _]].withFinalizer(_.shutdown)
+      queue <- Queue.unbounded[Envelope[Command[_], _, _]]
       accessKey = AccessKey.create()
       service <-
         for {
           _           <- ZIO.logDebug(s"Creating OtpNode($cfg)")
           nodeProcess <- NodeProcess.make(name, cfg.cookie, queue, accessKey, cfg.ping_timeout)
-          fiber       <- nodeProcess.stream.runDrain.fork
           nodeScope   <- ZIO.scope
-          service = unsafeMake(fiber, queue, nodeProcess, nodeScope, factory, ctx)
+          service = unsafeMake(queue, nodeProcess, nodeScope, factory, ctx)
+          _ <- nodeProcess.consumeQueue.provideSomeLayer[Scope](ZLayer.succeed[Node](service)).fork
           _ <- service.acquire
+          _ <- ZIO.addFinalizer(queue.shutdown)
           _ <- ZIO.addFinalizer(service.release)
           _ <- ZIO.logDebug("Adding to the environment")
         } yield service
@@ -117,16 +117,17 @@ object OTPNode {
     accessKey: AccessKey,
     private val pingTimeout: Duration
   ) {
-    def release(): Unit                       = close()
-    def createMbox(name: String): OtpMbox     = node.createMbox(name)
-    def close(): Unit                         = node.close()
-    def stream: ZStream[Scope, Nothing, Unit] = ZStream.fromQueueWithShutdown(queue).mapZIO(loop)
+    def release(): Unit                   = close()
+    def createMbox(name: String): OtpMbox = node.createMbox(name)
+    def close(): Unit                     = node.close()
+
+    val consumeQueue: ZIO[Node, Nothing, Unit] = ZStream.fromQueue(queue).runForeach(loop)
 
     def pingRemoteNode(name: String, timeout: Duration): UIO[Boolean] = {
       ZIO.succeedBlocking(node.ping(name, timeout.toMillis))
     }
 
-    def loop(event: Envelope[Command[_], _, _]): URIO[Scope, Unit] = for {
+    def loop(event: Envelope[Command[_], _, _]): URIO[Node, Unit] = for {
       _ <- event.command match {
         case StartActor(actor: AddressableActor[_, _], continue) =>
           for {
@@ -193,7 +194,6 @@ object OTPNode {
   }
 
   private def unsafeMake[C <: ProcessContext](
-    fiber: Fiber.Runtime[_, _],
     queue: Queue[Envelope[Command[_], _, _]],
     process: NodeProcess,
     nodeScope: Scope,
@@ -217,9 +217,7 @@ object OTPNode {
       def acquire: UIO[Unit] = ZIO.logDebug(s"Acquired")
       def release: UIO[Unit] = ZIO.logDebug(s"Released")
 
-      override def shutdown(implicit trace: Trace): UIO[Unit] = {
-        fiber.interrupt.unit
-      }
+      override def shutdown(implicit trace: Trace): UIO[Unit] = ZIO.unit
 
       override def ping(nodeName: String, timeout: Option[Duration] = None): IO[_ <: Node.Error, Boolean] = {
         for {
@@ -275,7 +273,7 @@ object OTPNode {
 
       private def startActor[A <: Actor](
         actor: AddressableActor[A, _ <: ProcessContext]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[_, _]] = for {
+      ): ZIO[Any, _ <: Node.Error, AddressableActor[_, _]] = for {
         continue <- Promise.make[Nothing, Unit]
         _        <- call(StartActor(actor, continue))
         _        <- continue.await
@@ -289,7 +287,7 @@ object OTPNode {
        */
       def spawn[A <: Actor](
         builder: ActorBuilder.Sealed[A]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+      ): ZIO[EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
         val meterRegistry = Metrics.simpleRegistry
         for {
           mbox       <- createMbox(builder.name)

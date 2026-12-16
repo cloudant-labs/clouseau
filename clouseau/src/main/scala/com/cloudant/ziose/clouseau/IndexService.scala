@@ -67,7 +67,7 @@ import com.cloudant.ziose.core.Codec
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.Node
 import zio.Cause
-import zio.ZIO
+import zio.{Task, ZIO}
 import zio.&
 import java.time.temporal.ChronoUnit
 import java.time.Instant
@@ -144,7 +144,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
     logger.debug(prefix_name("Opened at update_seq %d".format(updateSeq)))
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace("onTermination") *> ZIO.succeedBlocking(exit(Codec.toScala(reason)))
   }
 

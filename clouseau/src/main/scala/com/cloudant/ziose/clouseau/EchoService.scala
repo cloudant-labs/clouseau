@@ -45,7 +45,7 @@ class EchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter)
         logger.warn(s"[handleCall] Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace("onTermination")
   }
 

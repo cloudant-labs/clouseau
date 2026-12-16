@@ -1,7 +1,7 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Cause, Duration, Trace, UIO, ZIO}
+import zio.{Cause, Duration, RIO, Task, Trace, UIO, URIO, ZIO}
 import java.util.concurrent.atomic.AtomicBoolean
 import zio.Promise
 import zio.logging.LogAnnotation
@@ -74,7 +74,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
     case status if status.isDone => true
   }.size == NUMBER_OF_FIBERS)
 
-  def onInit(): UIO[ActorResult] = {
+  def onInit(): URIO[Node, ActorResult] = {
     def onFunc = actor.onInit(ctx)
     for {
       _   <- ctx.worker.register(this)
@@ -87,7 +87,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
     case None       => s"${id.asInstanceOf[PID].pid}"
   }
 
-  def onTermination(result: ActorResult): UIO[ActorResult] = {
+  def onTermination(result: ActorResult): URIO[Node, ActorResult] = {
     if (!isFinalized.getAndSet(true)) {
       val reason = resultToReason(result)
       def onFunc = actor.onTermination(reason, ctx).as(ActorResult.Stop())
@@ -100,7 +100,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
     }
   }
 
-  def onMessage(message: MessageEnvelope)(implicit trace: Trace): UIO[ActorResult] = {
+  def onMessage(message: MessageEnvelope)(implicit trace: Trace): URIO[Node, ActorResult] = {
     def onFunc = actor.onMessage(message, ctx)
     callHandler(onFunc, ActorCallback.OnMessage)
   }
@@ -124,7 +124,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
     ctx.messageQueueLength()
   }
 
-  def start(continue: Promise[Nothing, Unit]) = {
+  def start(continue: Promise[Nothing, Unit]): URIO[Node, Unit] = {
     /*
      * The use of `continue` makes sure we don't return to the caller of the spawn before
      * we start handling the `MessageEnvelope.Init` to prevent the caller from sending the
@@ -143,8 +143,8 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
      * Note right of actorFiber: call Actor.onInit
      * ```
      */
-    val handleMessage                      = handleActorMessage(continue)
-    def loop(): ZIO[Any, Nothing, Boolean] = {
+    val handleMessage                       = handleActorMessage(continue)
+    def loop(): ZIO[Node, Nothing, Boolean] = {
       ZIO.iterate(true)(res => res) { _ =>
         (for {
           event          <- ctx.nextEvent
@@ -179,7 +179,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
 
   def handleActorMessage(
     continue: Promise[Nothing, Unit]
-  ): MessageEnvelope => ZIO[Any, Nothing, Boolean] = {
+  ): MessageEnvelope => ZIO[Node, Nothing, Boolean] = {
     case MessageEnvelope.Exit(_from, _to, Codec.EAtom("shutdown"), _workerId) =>
       handleActorResult(ActorResult.Shutdown())
     case MessageEnvelope.Exit(_from, _to, reason, _workerId) =>
@@ -197,7 +197,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
       onMessage(message).flatMap(handleActorResult)
   }
 
-  def handleActorResult(result: ActorResult): UIO[Boolean] = {
+  def handleActorResult(result: ActorResult): URIO[Node, Boolean] = {
     result match {
       case ActorResult.Continue() =>
         ZIO.succeed(result.shouldContinue)
@@ -216,9 +216,9 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
   }
 
   private def callHandler(
-    onFunc: => ZIO[Any, _ <: Throwable, ActorResult],
+    onFunc: => RIO[Node, ActorResult],
     callback: ActorCallback
-  ): UIO[ActorResult] = {
+  ): URIO[Node, ActorResult] = {
     for {
       res <- (try {
         onFunc.sandbox
@@ -362,11 +362,11 @@ object AddressableActor {
 }
 
 trait Actor {
-  def onInit[C <: ProcessContext](ctx: C): ZIO[Any, Throwable, _ <: ActorResult]
+  def onInit[C <: ProcessContext](ctx: C): RIO[Node, ActorResult]
   def onMessage[C <: ProcessContext](msg: MessageEnvelope, ctx: C)(implicit
     trace: Trace
-  ): ZIO[Any, Throwable, _ <: ActorResult]
-  def onTermination[C <: ProcessContext](reason: Codec.ETerm, ctx: C): ZIO[Any, Throwable, Unit]
+  ): RIO[Node, ActorResult]
+  def onTermination[C <: ProcessContext](reason: Codec.ETerm, ctx: C): Task[Unit]
 }
 
 trait ActorConstructor[A] {

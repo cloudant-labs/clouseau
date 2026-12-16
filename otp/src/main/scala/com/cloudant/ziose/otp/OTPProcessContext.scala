@@ -198,10 +198,11 @@ class OTPProcessContext private (
 
   def forkScopedWithFinalizerExit[R, E, A, R1 <: R](
     effect: ZIO[R, E, A],
-    finalizer: Exit[Any, Any] => UIO[Any]
+    finalizer: Exit[Any, Any] => URIO[R, A]
   )(implicit trace: Trace): URIO[R, Fiber.Runtime[E, A]] = for {
-    _     <- scope.addFinalizerExit(finalizer)
-    fiber <- effect.forkIn(scope)
+    dependencies <- ZIO.environment[R]
+    _            <- scope.addFinalizerExit(finalizer(_).provideEnvironment(dependencies))
+    fiber        <- effect.forkIn(scope)
   } yield fiber
 
   def call(msg: MessageEnvelope.Call): ZIO[Node, _ <: Node.Error, MessageEnvelope.Response] = for {
