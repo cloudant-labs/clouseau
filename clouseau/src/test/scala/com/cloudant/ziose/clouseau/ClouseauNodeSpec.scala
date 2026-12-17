@@ -184,7 +184,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
           actor    <- TestService.start(node, "ServiceCommunication.Call")
           coreNode <- ZIO.service[core.Node]
           ref      <- coreNode.makeRef()
-          ctx     = actor.ctx
+          ctx     = actor.context
           payload = core.Codec.ETuple(core.Codec.EAtom("echo"), core.Codec.EAtom("something"))
           callMsg = core.MessageEnvelope
             .makeCall(
@@ -209,7 +209,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
           actor    <- TestService.start(node, "ServiceCommunication.Call")
           coreNode <- ZIO.service[core.Node]
           ref      <- coreNode.makeRef()
-          ctx     = actor.ctx
+          ctx     = actor.context
           payload = core.Codec.ETuple(core.Codec.EAtom("echo"), core.Codec.EAtom("something"))
           callMsg = core.MessageEnvelope
             .makeCall(
@@ -348,7 +348,7 @@ class ClouseauNodeSpec extends JUnitRunnableSpec with ZioSupport {
           echoPid = echo.self.pid
           echoRef <- MonitorService.monitor(monitorerActor, echoPid).map(_.right.get)
           _       <- ZIO.sleep(WAIT_DURATION)
-          ctx     = echo.ctx.asInstanceOf[core.ProcessContext]
+          ctx     = echo.context.asInstanceOf[core.ProcessContext]
           payload = core.Codec.ETuple(core.Codec.EAtom("exitWithReason"), core.Codec.EAtom("reason"))
           callMsg = core.MessageEnvelope
             .makeCall(

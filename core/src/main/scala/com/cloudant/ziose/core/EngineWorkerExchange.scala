@@ -21,7 +21,7 @@ class EngineWorkerExchange private (
       maybeActor <- getActor(key)
       i          <- maybeActor match {
         case Some(actor) => {
-          val info = actor.getMeters().map(meter => ActorMeterInfo.fromMeter(actor, meter))
+          val info = actor.getMeters.map(meter => ActorMeterInfo.fromMeter(actor, meter))
           ZIO.succeed(Some(info))
         }
         case None => ZIO.succeed(None)

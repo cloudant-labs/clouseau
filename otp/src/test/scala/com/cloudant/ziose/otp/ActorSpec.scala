@@ -102,11 +102,11 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onMessage terminate properly when throw error")(
       for {
         actor      <- TestActor.startZIO("testActor")
-        _          <- actor.ctx.status()
+        _          <- actor.context.status()
         _          <- actor.send(ETuple(EAtom("throw"), EString("throw => Die")))
         _          <- ZIO.debug("The log message about 'onMessage' crashing below is expected ----vvvv")
         _          <- waitUntilStopped(actor)
-        statusDone <- actor.ctx.status()
+        statusDone <- actor.context.status()
         output     <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -145,10 +145,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("testing onMessage send error with StopWithReasonTerm")(
       for {
         actor      <- TestActor.startZIO("testActor")
-        _          <- actor.ctx.status()
+        _          <- actor.context.status()
         _          <- actor.send(ETuple(EAtom("error"), EString("error => StopWithReasonTerm")))
         _          <- waitUntilStopped(actor)
-        statusDone <- actor.ctx.status()
+        statusDone <- actor.context.status()
         output     <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -181,10 +181,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onMessage terminate properly when exit is called with string reason")(
       for {
         actor      <- TestActor.startZIO("testActor")
-        _          <- actor.ctx.status()
+        _          <- actor.context.status()
         _          <- actor.send(ETuple(EAtom("exit"), EString("exit => Die")))
         _          <- waitUntilStopped(actor)
-        statusDone <- actor.ctx.status()
+        statusDone <- actor.context.status()
         output     <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -221,10 +221,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onMessage terminate properly when exit is called with term reason")(
       for {
         actor      <- TestActor.startZIO("testActor")
-        _          <- actor.ctx.status()
+        _          <- actor.context.status()
         _          <- actor.send(ETuple(EAtom("exit"), EAtom("die")))
         _          <- waitUntilStopped(actor)
-        statusDone <- actor.ctx.status()
+        statusDone <- actor.context.status()
         output     <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -354,10 +354,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onTerminate is called on interruption of internalMailboxConsumerFiber")(
       for {
         actor        <- TestActor.startZIO("testActor")
-        statusActive <- actor.ctx.status()
+        statusActive <- actor.context.status()
         _            <- actor.send(ETuple(EAtom("interrupt"), EAtom("internalMailboxConsumerFiber")))
         _            <- waitUntilStopped(actor)
-        statusDone   <- actor.ctx.status()
+        statusDone   <- actor.context.status()
         output       <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -396,10 +396,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onTerminate is called on interruption of externalMailboxConsumerFiber")(
       for {
         actor        <- TestActor.startZIO("testActor")
-        statusActive <- actor.ctx.status()
+        statusActive <- actor.context.status()
         _            <- actor.send(ETuple(EAtom("interrupt"), EAtom("externalMailboxConsumerFiber")))
         _            <- waitUntilStopped(actor)
-        statusDone   <- actor.ctx.status()
+        statusDone   <- actor.context.status()
         output       <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(
@@ -439,10 +439,10 @@ class ActorSpec extends JUnitRunnableSpec {
     test("test onTerminate is called on interruption of actorLoopFiber")(
       for {
         actor        <- TestActor.startZIO("testActor")
-        statusActive <- actor.ctx.status()
+        statusActive <- actor.context.status()
         _            <- actor.send(ETuple(EAtom("interrupt"), EAtom("actorLoop")))
         _            <- waitUntilStopped(actor)
-        statusDone   <- actor.ctx.status()
+        statusDone   <- actor.context.status()
         output       <- ZTestLogger.logOutput
         logHistory = LogHistory(output)
       } yield assert(

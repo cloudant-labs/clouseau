@@ -19,7 +19,7 @@ case class TestServiceHandle(
   val TERMINATION_TIMEOUT                                                    = 2.seconds
   val self                                                                   = actor.self
   val id                                                                     = actor.id
-  val ctx                                                                    = actor.ctx
+  val context                                                                = actor.context
   def doTestCall(payload: Codec.ETerm)                                       = actor.doTestCall(payload)
   def doTestCallTimeout(payload: Codec.ETerm, timeout: Duration)             = actor.doTestCallTimeout(payload, timeout)
   def sendTestCall(payload: Codec.ETerm)                                     = actor.sendTestCall(payload)
