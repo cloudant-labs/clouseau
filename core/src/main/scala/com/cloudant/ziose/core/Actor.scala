@@ -45,23 +45,15 @@ import zio.StackTrace
 class AddressableActor(actor: Actor, context: ProcessContext)
     extends ForwardWithId[Address, MessageEnvelope]
     with WithProcessInfo[Address] {
-  val NUMBER_OF_FIBERS                    = 3
   val id                                  = ctx.id // FIXME
   val name                                = ctx.name
   val self                                = ctx.self
   private val isFinalized: AtomicBoolean  = new AtomicBoolean(false)
+  def isRunning: Boolean                  = isFinalized.get
   def ctx                                 = context
-  def status()                            = context.status()
   def getTags                             = ctx.getTags
-  def setTag(tag: String): Unit           = ctx.setTag(tag)
   def getMeters(): List[Metrics.Meter[_]] = ctx.getMeters()
   def findMeter(name: String)             = ctx.findMeter(name)
-  def isRunningZIO                        = status().map(_.values.collect {
-    case status if !status.isDone => true
-  }.size == NUMBER_OF_FIBERS)
-  def isStoppedZIO = status().map(_.values.collect {
-    case status if status.isDone => true
-  }.size == NUMBER_OF_FIBERS)
 
   def onInit(): UIO[ActorResult] = {
     def onFunc = actor.onInit(ctx)
@@ -69,11 +61,6 @@ class AddressableActor(actor: Actor, context: ProcessContext)
       _   <- ctx.worker.register(this)
       res <- callHandler(onFunc, ActorCallback.OnInit)
     } yield res
-  }
-
-  val formatAddress = name match {
-    case Some(name) => s"${name}@${id.asInstanceOf[PID].pid}"
-    case None       => s"${id.asInstanceOf[PID].pid}"
   }
 
   def onTermination(result: ActorResult): UIO[ActorResult] = {
