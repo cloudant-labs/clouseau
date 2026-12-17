@@ -138,7 +138,7 @@ object OTPNode {
       }
     } yield ()
 
-    def handleCommand(command: Command[_]): Result[_ <: Node.Error, Response] = {
+    def handleCommand(command: Command[_]): Result[Node.Error, Response] = {
       command match {
         case cmd @ CloseNode() =>
           node.close()
@@ -191,9 +191,9 @@ object OTPNode {
     ctx: OTPProcessContext.Seeded
   ): OTPNode = {
     new OTPNode {
-      def call[E <: Node.Error, R <: Response](
+      def call[R <: Response](
         command: Command[R]
-      )(implicit trace: Trace): IO[_ <: Node.Error, R] = {
+      )(implicit trace: Trace): IO[Node.Error, R] = {
         for {
           envelope <- Envelope[Command[R], Node.Error, R](command)
           _        <- queue.offer(envelope)
@@ -209,19 +209,19 @@ object OTPNode {
 
       override def shutdown(implicit trace: Trace): UIO[Unit] = ZIO.unit
 
-      override def ping(nodeName: String, timeout: Option[Duration] = None): IO[_ <: Node.Error, Boolean] = {
+      override def ping(nodeName: String, timeout: Option[Duration] = None): IO[Node.Error, Boolean] = {
         for {
           response <- call(PingNode(nodeName, timeout)).map(v => v.result)
         } yield response
       }
 
-      private def createMbox(name: Option[String] = None): IO[_ <: Node.Error, OtpMbox] = {
+      private def createMbox(name: Option[String] = None): IO[Node.Error, OtpMbox] = {
         for {
           response <- call(CreateMbox(name)).map(v => v.result)
         } yield response
       }
 
-      override def makeRef(): ZIO[Any, _ <: Node.Error, Codec.ERef] = {
+      override def makeRef(): ZIO[Any, Node.Error, Codec.ERef] = {
         for {
           ref <- call(MakeRef()).map(v => v.result)
         } yield Codec.ERef(ref)
@@ -249,7 +249,7 @@ object OTPNode {
 
       private def startActor[A <: Actor](
         actor: AddressableActor[A, _ <: ProcessContext]
-      ): ZIO[Any, _ <: Node.Error, AddressableActor[_, _]] = for {
+      ): IO[Node.Error, AddressableActor[_, _]] = for {
         continue <- Promise.make[Nothing, Unit]
         _        <- call(StartActor(actor, continue))
         _        <- continue.await
@@ -263,7 +263,7 @@ object OTPNode {
        */
       def spawn[A <: Actor](
         builder: ActorBuilder.Sealed[A]
-      ): ZIO[EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+      ): ZIO[EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
         val meterRegistry = Metrics.simpleRegistry
         for {
           mbox       <- createMbox(builder.name)

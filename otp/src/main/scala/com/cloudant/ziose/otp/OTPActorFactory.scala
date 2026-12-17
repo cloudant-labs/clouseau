@@ -19,7 +19,7 @@ class OTPActorFactory(name: String) extends ActorFactory {
   def create[A <: Actor, C <: ProcessContext](
     builder: ActorBuilder.Sealed[A],
     ctx: C
-  ): ZIO[Any, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  ): ZIO[Any, Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
     for {
       _ <- ZIO.succeed(())
       // _ <- ZIO.logDebug(s"Creating new actor (${builder.name})")

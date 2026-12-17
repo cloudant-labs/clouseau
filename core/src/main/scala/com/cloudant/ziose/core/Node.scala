@@ -7,10 +7,10 @@ import zio.Trace
 trait Node {
   def spawn[A <: Actor](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
-  def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, _ <: Node.Error, Boolean]
-  def monitorRemoteNode(name: String, interval: Duration, timeout: Duration): ZIO[Node, _ <: Node.Error, Unit]
-  def makeRef(): ZIO[Any, _ <: Node.Error, Codec.ERef]
+  ): ZIO[EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]]
+  def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, Node.Error, Boolean]
+  def monitorRemoteNode(name: String, interval: Duration, timeout: Duration): ZIO[Node, Node.Error, Unit]
+  def makeRef(): ZIO[Any, Node.Error, Codec.ERef]
   def shutdown(implicit trace: Trace): UIO[Unit]
 }
 

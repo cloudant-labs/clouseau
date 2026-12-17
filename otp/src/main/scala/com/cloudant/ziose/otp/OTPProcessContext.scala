@@ -205,7 +205,7 @@ class OTPProcessContext private (
     fiber        <- effect.forkIn(scope)
   } yield fiber
 
-  def call(msg: MessageEnvelope.Call): ZIO[Node, _ <: Node.Error, MessageEnvelope.Response] = for {
+  def call(msg: MessageEnvelope.Call): ZIO[Node, Node.Error, MessageEnvelope.Response] = for {
     node          <- ZIO.service[Node]
     resultChannel <- Promise.make[Nothing, Either[Node.Error, MessageEnvelope.Response]]
     _             <- ZIO.succeed(inProgressCalls += Tuple2(msg.ref, resultChannel))

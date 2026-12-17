@@ -28,7 +28,7 @@ final class OTPEngineWorker private (
   def release: UIO[Unit] = exchange.shutdown
   def spawn[A <: Actor](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  ): ZIO[Node & EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
     // TODO call .withEngineId and .withWorkerId here???
     for {
       addressable <- ZIO.scoped(node.spawn(builder))

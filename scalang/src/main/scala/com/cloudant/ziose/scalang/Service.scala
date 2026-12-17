@@ -166,7 +166,7 @@ trait ProcessLike[A <: Adapter] extends Actor with ZioSupport {
     adapter.link(to.fromScala).unsafeRunAndGetOrThrowWith(adapter.runtime)
   }
 
-  def monitorZIO(monitored: Any): ZIO[Node, _ <: Node.Error, Reference] = {
+  def monitorZIO(monitored: Any): ZIO[Node, Node.Error, Reference] = {
     for {
       ref <- monitored match {
         case address: Address => adapter.monitor(address)

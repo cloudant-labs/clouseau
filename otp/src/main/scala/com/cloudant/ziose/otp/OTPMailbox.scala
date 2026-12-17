@@ -195,11 +195,11 @@ class OTPMailbox private (
     ZIO.succeed(mbox.unlink(to.toOtpErlangObject))
   }
 
-  def link(to: Codec.EPid): IO[_ <: Node.Error, Unit] = {
+  def link(to: Codec.EPid): IO[Node.Error, Unit] = {
     attempt(mbox.link(to.toOtpErlangObject))
   }
 
-  def monitor(monitored: Address): ZIO[Node, _ <: Node.Error, Codec.ERef] = {
+  def monitor(monitored: Address): ZIO[Node, Node.Error, Codec.ERef] = {
     ZIO.blocking(for {
       _node <- ZIO.service[Node]
       ref   <- attempt(monitored match {
