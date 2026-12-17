@@ -14,7 +14,7 @@ import com.cloudant.ziose.core.{
   Success
 }
 import com.cloudant.ziose.macros.CheckEnv
-import com.ericsson.otp.erlang.{OtpErlangPid, OtpErlangRef, OtpMbox, OtpNode}
+import com.ericsson.otp.erlang.{OtpErlangRef, OtpMbox, OtpNode}
 import zio.stream.ZStream
 import zio.{Duration, IO, Promise, Queue, RIO, RLayer, Schedule, Scope, Trace, UIO, URIO, ZIO, ZLayer}
 import com.cloudant.ziose.core.EngineWorker
@@ -86,8 +86,6 @@ object OTPNode {
   case class CreateMbox(name: Option[String] = None)                      extends Command[Response.CreateMbox]
   case class MakeRef()                                                    extends Command[Response.MakeRef]
   case class Register(mbox: OtpMbox, name: String)                        extends Command[Response.Register]
-  case class ListNames()                                                  extends Command[Response.ListNames]
-  case class LookUpName(name: String)                                     extends Command[Response.LookUpName]
   // case class CloseMbox(mbox: OtpMbox, reason: Option[OtpErlangObject])    extends Command[CloseMboxResponse]
   case class StartActor[A <: Actor](actor: AddressableActor[A, _], continue: Promise[Nothing, Unit])
       extends Command[Response.StartActor]
@@ -98,13 +96,11 @@ object OTPNode {
   protected trait Response
 
   object Response {
-    case class CloseNode(result: Unit)                  extends Response
-    case class PingNode(result: Boolean)                extends Response
-    case class CreateMbox(result: OtpMbox)              extends Response
-    case class MakeRef(result: OtpErlangRef)            extends Response
-    case class Register(result: Boolean)                extends Response
-    case class ListNames(result: List[String])          extends Response
-    case class LookUpName(result: Option[OtpErlangPid]) extends Response
+    case class CloseNode(result: Unit)       extends Response
+    case class PingNode(result: Boolean)     extends Response
+    case class CreateMbox(result: OtpMbox)   extends Response
+    case class MakeRef(result: OtpErlangRef) extends Response
+    case class Register(result: Boolean)     extends Response
     // case class CloseMbox(result: Unit)                  extends Response
     case class StartActor(result: Codec.EPid) extends Response
     case class StopActor(result: Unit)        extends Response
@@ -159,12 +155,6 @@ object OTPNode {
           }
         case MakeRef()                             => Success(Response.MakeRef(node.createRef()))
         case Register(mbox: OtpMbox, name: String) => Success(Response.Register(node.registerName(name, mbox)))
-        case ListNames()                           => Success(Response.ListNames(node.getNames.toList))
-        case LookUpName(name: String)              =>
-          node.whereis(name) match {
-            case null => Success(Response.LookUpName(None))
-            case pid  => Success(Response.LookUpName(Some(pid)))
-          }
       }
     }
 
@@ -247,20 +237,6 @@ object OTPNode {
       //     response <- call(Register(mbox, name)).map(v => v.result)
       //   } yield response
       // }
-
-      // testing only
-      def listNames(): ZIO[Node, _ <: Node.Error, List[String]] = {
-        for {
-          response <- call(ListNames()).map(v => v.result)
-        } yield response
-      }
-
-      // testing only
-      def lookUpName(name: String): ZIO[Node, _ <: Node.Error, Option[Codec.EPid]] = {
-        for {
-          response <- call(LookUpName(name)).map(v => Some(Codec.fromErlang(v.result).asInstanceOf[Codec.EPid]))
-        } yield response
-      }
 
       // TODO prevent attempts to run multiple monitors for the same node
       def monitorRemoteNode(name: String, timeout: Duration, interval: Duration): UIO[Unit] = {
