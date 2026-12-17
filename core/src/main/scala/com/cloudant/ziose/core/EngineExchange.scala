@@ -1,23 +1,23 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Scope, Trace, UIO, ZIO}
+import zio.{RIO, Scope, Trace, UIO}
 
 class EngineExchange(
   exchange: Exchange[Engine.WorkerId, MessageEnvelope, EngineWorker]
 ) extends Exchange.WithConstructor[Engine.WorkerId, MessageEnvelope, EngineWorker] {
 
-  def buildWith(builderFn: Int => ZIO[Any with Scope, Throwable, EngineWorker]) = {
+  def buildWith(builderFn: Int => RIO[Scope, EngineWorker]) = {
     exchange.buildWith(builderFn)
   }
 
   def buildAndRegisterZIO[W <: EngineWorker](
-    builderFn: Int => ZIO[Any with Scope, Throwable, W]
-  ): ZIO[Any with Scope, Throwable, W] = {
-    this.buildWith(builderFn).asInstanceOf[ZIO[Any with Scope, Throwable, W]]
+    builderFn: Int => RIO[Scope, W]
+  ): RIO[Scope, W] = {
+    this.buildWith(builderFn).asInstanceOf[RIO[Scope, W]]
   }
 
-  def buildAndRegister[W <: EngineWorker](builderFn: Int => ZIO[Any with Scope, Throwable, W]): Unit = {
+  def buildAndRegister[W <: EngineWorker](builderFn: Int => RIO[Scope, W]): Unit = {
     this.buildWith(builderFn)
   }
 

@@ -68,7 +68,7 @@ case class ClouseauSupervisor(
   private def spawnMonitorZIO[TS <: Service[A] with Actor: Tag, A <: Product](
     regName: Symbol,
     builder: ActorBuilder.Sealed[TS]
-  ): ZIO[Node, Throwable, Unit] =
+  ): RIO[Node, Unit] =
     for {
       begin <- Clock.instant
       actor <- ZIO.serviceWithZIO[Node](_.spawn(builder).provideLayer(ZLayer.succeed(worker)).mapError(e => new Throwable(s"cannot start ${regName.name}: $e")))
@@ -162,14 +162,14 @@ case class ClouseauSupervisor(
     }
   }
 
-  override def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): ZIO[Node, Throwable, Unit] = {
+  override def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): RIO[Node, Unit] = {
     val pid     = monitored.asInstanceOf[Pid]
     val cnode   = adapter.node.asInstanceOf[ClouseauNode]
     val noneCtx = new ServiceContext[None.type] { val args = None }
     def respawn[TS <: Service[A] with Actor: Tag, A <: Product](
       regName: Symbol,
       builder: ActorBuilder.Sealed[TS]
-    ): ZIO[Node, Throwable, Unit] =
+    ): RIO[Node, Unit] =
       for {
         _ <- ZIO.succeed(logger.warn(s"${regName.name} crashed with reason: ${reason}"))
         _ <- ZIO.succeed(clearChild(regName))
@@ -246,7 +246,7 @@ object ClouseauSupervisor extends ActorConstructor[ClouseauSupervisor] {
     node: SNode,
     config: Configuration,
     worker: EngineWorker
-  ): ZIO[EngineWorker & Node & ActorFactory, Throwable, AddressableActor[_, _]] = {
+  ): RIO[EngineWorker & Node & ActorFactory, AddressableActor[_, _]] = {
     val ctx = new ServiceContext[Configuration] { val args = config }
     node.spawnServiceZIO[ClouseauSupervisor, Configuration](make(node, ctx, worker))
   }

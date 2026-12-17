@@ -19,7 +19,7 @@ class ClouseauSupervisorSpec extends JUnitRunnableSpec {
   def getChild(
     supervisor: core.AddressableActor[_, _],
     childName: String
-  ): ZIO[core.Node, Throwable, core.Address] = {
+  ): RIO[core.Node, core.Address] = {
     for {
       res <- supervisor.lookUpName(childName).repeatUntil(_.isDefined).map(_.get).timeout(3.seconds)
       pid <- res match {

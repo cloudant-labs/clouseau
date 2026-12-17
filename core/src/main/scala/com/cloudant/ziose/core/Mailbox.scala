@@ -18,11 +18,11 @@ import zio._
  */
 
 trait Mailbox extends ForwardWithId[Address, MessageEnvelope] {
-  def nextEvent: ZIO[Any, Nothing, MessageEnvelope]
-  def start(scope: Scope.Closeable): ZIO[Any, Nothing, Map[Symbol, Fiber.Runtime[_, _]]]
-  def exit(msg: MessageEnvelope.Exit): ZIO[Any with Scope, Nothing, Unit]
+  def nextEvent: UIO[MessageEnvelope]
+  def start(scope: Scope.Closeable): UIO[Map[Symbol, Fiber.Runtime[_, _]]]
+  def exit(msg: MessageEnvelope.Exit): URIO[Scope, Unit]
   def unlink(to: Codec.EPid): UIO[Unit]
-  def link(to: Codec.EPid): ZIO[Any, Node.Error, Unit]
+  def link(to: Codec.EPid): IO[Node.Error, Unit]
   def monitor(monitored: Address): ZIO[Node, Node.Error, Codec.ERef]
   def demonitor(ref: Codec.ERef): UIO[Unit]
   def cast(msg: MessageEnvelope.Cast)(implicit trace: zio.Trace): UIO[Unit]

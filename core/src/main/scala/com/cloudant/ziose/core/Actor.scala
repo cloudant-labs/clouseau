@@ -100,8 +100,8 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
      * Note right of actorFiber: call Actor.onInit
      * ```
      */
-    val handleMessage                       = handleActorMessage(continue)
-    def loop(): ZIO[Node, Nothing, Boolean] = {
+    val handleMessage               = handleActorMessage(continue)
+    def loop(): URIO[Node, Boolean] = {
       ZIO.iterate(true)(res => res) { _ =>
         (for {
           event          <- ctx.nextEvent
@@ -136,7 +136,7 @@ class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
 
   def handleActorMessage(
     continue: Promise[Nothing, Unit]
-  ): MessageEnvelope => ZIO[Node, Nothing, Boolean] = {
+  ): MessageEnvelope => URIO[Node, Boolean] = {
     case MessageEnvelope.Exit(_from, _to, Codec.EAtom("shutdown"), _workerId) =>
       handleActorResult(ActorResult.Shutdown())
     case MessageEnvelope.Exit(_from, _to, reason, _workerId) =>

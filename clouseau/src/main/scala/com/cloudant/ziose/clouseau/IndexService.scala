@@ -67,8 +67,7 @@ import com.cloudant.ziose.core.Codec
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.Node
 import zio.Cause
-import zio.{Task, ZIO}
-import zio.&
+import zio.{&, Task, RIO, URIO, ZIO}
 import java.time.temporal.ChronoUnit
 import java.time.Instant
 import zio.Duration
@@ -1003,8 +1002,8 @@ object IndexService {
     config: Configuration,
     path: String,
     options: AnalyzerOptions
-  )(implicit adapter: Adapter): ZIO[Node & EngineWorker, Nothing, Any] = {
-    val spawnOrError: ZIO[Node & EngineWorker, Throwable, Any] =
+  )(implicit adapter: Adapter): URIO[Node & EngineWorker, Any] = {
+    val spawnOrError: RIO[Node & EngineWorker, Any] =
       ZIO.uninterruptibleMask { restore =>
         for {
           built <- ZIO.attemptBlocking(buildArgs(config, path, options))

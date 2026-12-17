@@ -25,7 +25,7 @@ case class TestServiceHandle(
   def doTestCallTimeout(payload: Codec.ETerm, timeout: Duration) = actor.doTestCallTimeout(payload, timeout)
   def sendTestCall(payload: Codec.ETerm)                         = actor.sendTestCall(payload)
   def exit(reason: Codec.ETerm): UIO[Unit]                       = actor.exit(reason)
-  def stopWithReason(reason: Any): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  def stopWithReason(reason: Any): RIO[core.Node & core.EngineWorker, Unit] = {
     actor.sendTestCall(Codec.fromScala((Symbol("stop"), reason))) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)
@@ -33,7 +33,7 @@ case class TestServiceHandle(
         .unit
   }
 
-  def crashWithReason(reason: String): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  def crashWithReason(reason: String): RIO[core.Node & core.EngineWorker, Unit] = {
     actor.sendTestCall(Codec.fromScala((Symbol("crashWithReason"), reason))) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)
@@ -41,7 +41,7 @@ case class TestServiceHandle(
         .unit
   }
 
-  def exitWithReason(reason: String): ZIO[core.Node & core.EngineWorker, Throwable, Unit] = {
+  def exitWithReason(reason: String): RIO[core.Node & core.EngineWorker, Unit] = {
     actor.exit(Codec.fromScala(reason)) *>
       terminate.take
         .timeout(TERMINATION_TIMEOUT)

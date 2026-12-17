@@ -1,7 +1,7 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Duration, FiberId, ZIO, UIO}
+import zio.{Duration, FiberId, IO, ZIO, UIO}
 import zio.Trace
 
 trait Node {
@@ -10,7 +10,7 @@ trait Node {
   ): ZIO[EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]]
   def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, Node.Error, Boolean]
   def monitorRemoteNode(name: String, interval: Duration, timeout: Duration): ZIO[Node, Node.Error, Unit]
-  def makeRef(): ZIO[Any, Node.Error, Codec.ERef]
+  def makeRef(): IO[Node.Error, Codec.ERef]
   def shutdown(implicit trace: Trace): UIO[Unit]
 }
 

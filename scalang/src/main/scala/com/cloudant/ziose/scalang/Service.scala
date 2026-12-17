@@ -317,7 +317,7 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
    * Effectful variant of handleMonitorExit. Subclasses wishing to spawn or monitor in response to a monitor exit should
    * override this method.
    */
-  def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): ZIO[Node, Throwable, Unit] =
+  def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): RIO[Node, Unit] =
     ZIO.attempt(handleMonitorExit(monitored, ref, reason))
 
   @CheckEnv(System.getProperty("env"))

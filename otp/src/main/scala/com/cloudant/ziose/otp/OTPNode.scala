@@ -117,7 +117,7 @@ object OTPNode {
     def createMbox(name: String): OtpMbox = node.createMbox(name)
     def close(): Unit                     = node.close()
 
-    val consumeQueue: ZIO[Node, Nothing, Unit] = ZStream.fromQueue(queue).runForeach(loop)
+    val consumeQueue: URIO[Node, Unit] = ZStream.fromQueue(queue).runForeach(loop)
 
     def pingRemoteNode(name: String, timeout: Duration): UIO[Boolean] = {
       ZIO.succeedBlocking(node.ping(name, timeout.toMillis))
@@ -221,14 +221,14 @@ object OTPNode {
         } yield response
       }
 
-      override def makeRef(): ZIO[Any, Node.Error, Codec.ERef] = {
+      override def makeRef(): IO[Node.Error, Codec.ERef] = {
         for {
           ref <- call(MakeRef()).map(v => v.result)
         } yield Codec.ERef(ref)
       }
 
       // this is problematic since our context is generic ProcessContext
-      // def register(actor: Actor, name: String): ZIO[Any, Node.Error, Boolean] = {
+      // def register(actor: Actor, name: String): IO[Node.Error, Boolean] = {
       //   val mbox = actor
       //               .context     // OTPProcessContext
       //               .mailbox // OTPMailbox

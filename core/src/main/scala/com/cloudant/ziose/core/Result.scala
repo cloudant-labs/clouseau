@@ -7,13 +7,13 @@ The order of types follows the order in other Scala types
 (the error type goes before success type).
 
 - Promise[E, T]
-- ZIO[Any, E, T]
+- IO[E, T]
 - cats.data.Validated[E, T]
 
  */
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.ZIO
+import zio.{IO, ZIO}
 
 sealed abstract class Result[+E, +T] extends Product {
   def isSuccess: Boolean = this match {
@@ -32,7 +32,7 @@ sealed abstract class Result[+E, +T] extends Product {
     case Success(v)   => Success(v)
     case Failure(err) => Failure(f(err))
   }
-  @inline final def toZIO(): ZIO[Any, E, T] = this match {
+  @inline final def toZIO(): IO[E, T] = this match {
     case Success(v)   => ZIO.succeed(v)
     case Failure(err) => ZIO.fail(err)
   }

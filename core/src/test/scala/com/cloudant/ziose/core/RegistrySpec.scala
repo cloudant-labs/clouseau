@@ -286,7 +286,7 @@ class RegistrySpec extends JUnitRunnableSpec {
   val entry1                                                          = new TestEntry(1, "entry1")
   val entry2                                                          = new TestEntry(2, "entry2")
   val entryNew                                                        = new TestEntry(1, "entryNew")
-  def testBuildFn(id: Int): ZIO[Any with Scope, Throwable, TestEntry] = ZIO.succeed(new TestEntry(id, id.toString))
+  def testBuildFn(id: Int): RIO[Scope, TestEntry] = ZIO.succeed(new TestEntry(id, id.toString))
 }
 
 /**

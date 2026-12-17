@@ -6,7 +6,7 @@ import com.typesafe.config.{ConfigFactory, ConfigRenderOptions}
 import pureconfig.ConfigWriter
 import pureconfig.error.{ConfigReaderException, FailureReason}
 import pureconfig.generic.ProductHint
-import zio.{LogLevel, System, Task, ZIO, ZIOAppArgs}
+import zio.{LogLevel, System, Task, RIO, ZIO, ZIOAppArgs}
 
 import java.nio.file.Paths
 import scala.concurrent.duration.FiniteDuration
@@ -269,7 +269,7 @@ object AppCfg {
   implicit val appCfgSyntaxOptions: ProductHint[AppCfg]                               = ProductHint(fieldCase)
   implicit val otpNodeConfigSyntaxOptions: ProductHint[OTPNodeConfig]                 = ProductHint(fieldCase)
 
-  private val getProperties: ZIO[Any, Throwable, Map[String, String]] = for {
+  private val getProperties: Task[Map[String, String]] = for {
     properties <- System.properties
   } yield {
     val whitelist = List("node", "clouseau")
@@ -332,7 +332,7 @@ object AppCfg {
       )
     )
 
-  def makeConfig(): ZIO[ZIOAppArgs, Throwable, AppCfg] =
+  def makeConfig(): RIO[ZIOAppArgs, AppCfg] =
     for {
       args <- ZIOAppArgs.getArgs
       configFile = args.headOption.getOrElse("clouseau.conf")

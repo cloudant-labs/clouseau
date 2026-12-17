@@ -157,7 +157,7 @@ class OTPProcessContext private (
   def monitor(monitored: Address) = mailbox.monitor(monitored)
   def demonitor(ref: Codec.ERef)  = mailbox.demonitor(ref)
 
-  def nextEvent: ZIO[Any, Nothing, Option[MessageEnvelope]] = {
+  def nextEvent: UIO[Option[MessageEnvelope]] = {
     mailbox.nextEvent.flatMap(e => ZIO.succeed(handleGenMsg(e)))
   }
 
