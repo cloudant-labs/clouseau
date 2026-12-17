@@ -10,7 +10,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import zio._
 
-class EchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service(ctx) {
+class EchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service {
   val isProduction = true
 
   val logger = LoggerFactory.getLogger("clouseau.EchoService")
