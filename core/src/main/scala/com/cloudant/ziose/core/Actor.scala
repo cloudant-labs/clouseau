@@ -8,49 +8,6 @@ import zio.logging.LogAnnotation
 import zio.Exit
 import zio.StackTrace
 
-/*
- * This is the trait which implements actors. An Actor is a low level construct
- * somewhat similar to erlang process. Normally you don't want to deal with Actor.
- * It is easier to use higher level abstraction such as Service.
- *
- * ```scala
- * trait Actor {
- *  def onMessage[C <: ProcessContext](msg: MessageEnvelope, ctx: C): ZIO[Any, Throwable, Unit]
- *  def onTermination[C <: ProcessContext](reason: Codec.ETerm, ctx: C): UIO[Unit]
- * }
- * ```
- *
- * The actors are defined as follows
- *
- * ```scala
- * class MyActor(foo: String, bar: Int)(implicit ctx: ProcessContext) extends Actor {
- *   def onMessage(msg: MessageEnvelope): UIO[Unit] =
- *     ZIO.succeed(())
- *   def onTermination(reason: Codec.ETerm): UIO[Unit] =
- *     ZIO.succeed(())
- * }
- *
- * object MyActor extends ActorConstructor[MyActor] {
- *   def make(foo: String, bar: Int) = {
- *     def maker[PContext <: ProcessContext](ctx: PContext): MyActor =
- *       new MyActor(foo, bar)(ctx)
- *
- *     ActorBuilder()
- *       .withCapacity(16)
- *       .withMaker(maker)
- *       .build(this)
- *   }
- * }
- *
- * As you might notice the companion object extends ActorConstructor which is defined as follows
- *
- * ```scala
- * trait ActorConstructor[A] {
- *   type AType <: A
- * }
- * ```
- */
-
 class AddressableActor[A <: Actor, C <: ProcessContext](actor: A, context: C)
     extends ForwardWithId[Address, MessageEnvelope]
     with WithProcessInfo[Address] {
