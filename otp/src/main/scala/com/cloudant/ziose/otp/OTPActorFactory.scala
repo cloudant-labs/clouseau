@@ -7,7 +7,7 @@ import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.AddressableActor
 import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{UIO, ZIO, ZLayer}
+import zio.{IO, UIO, ZIO, ZLayer}
 
 class OTPActorFactory(name: String) extends ActorFactory {
   def acquire: UIO[Unit] = {
@@ -19,7 +19,7 @@ class OTPActorFactory(name: String) extends ActorFactory {
   def create[A <: Actor, C <: ProcessContext](
     builder: ActorBuilder.Sealed[A],
     ctx: C
-  ): ZIO[Any, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  ): IO[Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
     for {
       _ <- ZIO.succeed(())
       // _ <- ZIO.logDebug(s"Creating new actor (${builder.name})")

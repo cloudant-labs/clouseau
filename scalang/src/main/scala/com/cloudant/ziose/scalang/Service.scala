@@ -4,7 +4,7 @@ import com.cloudant.ziose.core
 import com.cloudant.ziose.macros.CheckEnv
 import core.Codec.{EAtom, EPid, ERef, ETerm, ETuple}
 import core.{Actor, ActorCallback, ActorResult, Address, MessageEnvelope, Node, PID, ProcessContext, ZioSupport}
-import zio.{Cause, Duration, Exit, Runtime, Schedule, Task, Trace, UIO, ZIO, durationLong}
+import zio.{Cause, Duration, Exit, Runtime, Schedule, Task, Trace, UIO, RIO, ZIO, durationLong}
 
 import scala.util.{Failure, Success, Try}
 
@@ -166,7 +166,7 @@ trait ProcessLike[A <: Adapter] extends Actor with ZioSupport {
     adapter.link(to.fromScala).unsafeRunAndGetOrThrowWith(adapter.runtime)
   }
 
-  def monitorZIO(monitored: Any): ZIO[Node, _ <: Node.Error, Reference] = {
+  def monitorZIO(monitored: Any): ZIO[Node, Node.Error, Reference] = {
     for {
       ref <- monitored match {
         case address: Address => adapter.monitor(address)
@@ -271,21 +271,21 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
     sendAfterCommon(sendZIO(dest, Pid.toScala(self.pid), msg), delay)
   }
 
-  def onInit[PContext <: ProcessContext](_ctx: PContext): Task[_ <: ActorResult] = {
+  override def onInit[PContext <: ProcessContext](_ctx: PContext): RIO[Node, ActorResult] = {
     ZIO.succeed(handleInit()).as(ActorResult.Continue())
   }
 
-  def onMessage[PContext <: ProcessContext](
+  override def onMessage[PContext <: ProcessContext](
     event: MessageEnvelope,
     ctx: PContext
-  )(implicit trace: Trace): Task[_ <: ActorResult] = {
+  )(implicit trace: Trace): RIO[Node, ActorResult] = {
     event.getPayload match {
       case None        => ZIO.succeed(handleMessage(())).as(ActorResult.Continue())
       case Some(value) => ZIO.succeed(handleMessage(adapter.toScala(value))).as(ActorResult.Continue())
     }
   }
 
-  def onTermination[PContext <: ProcessContext](reason: ETerm, ctx: PContext): UIO[Unit] = {
+  override def onTermination[PContext <: ProcessContext](reason: ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logError(s"${getClass.toString} did not define a onTermination function.")
     ZIO.succeed(())
   }
@@ -317,7 +317,7 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
    * Effectful variant of handleMonitorExit. Subclasses wishing to spawn or monitor in response to a monitor exit should
    * override this method.
    */
-  def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): ZIO[Any, Throwable, Unit] =
+  def handleMonitorExitZIO(monitored: Any, ref: Reference, reason: Any): RIO[Node, Unit] =
     ZIO.attempt(handleMonitorExit(monitored, ref, reason))
 
   @CheckEnv(System.getProperty("env"))
@@ -407,7 +407,7 @@ class Service[A <: Product](ctx: ServiceContext[A])(implicit adapter: Adapter)
   override def onMessage[PContext <: ProcessContext](
     event: MessageEnvelope,
     ctx: PContext
-  )(implicit trace: Trace): ZIO[Any, Throwable, _ <: ActorResult] = {
+  )(implicit trace: Trace): RIO[Node, ActorResult] = {
     event match {
       case msg: MessageEnvelope.Call =>
         msg.payload match {

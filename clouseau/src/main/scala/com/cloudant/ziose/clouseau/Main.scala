@@ -28,7 +28,7 @@ object Main extends ZIOAppDefault {
       )
       worker     <- ZIO.service[EngineWorker]
       node       <- ZIO.succeed(new ClouseauNode()(runtime, worker, metricsRegistry, loggerCfg.level))
-      supervisor <- ClouseauSupervisor.start(node, workerCfg)
+      supervisor <- ClouseauSupervisor.start(node, workerCfg, worker)
       _          <- ZIO.addFinalizer(worker.shutdown *> supervisor.shutdown *> otp_node.shutdown)
       _          <- supervisor.awaitShutdown
     } yield ()

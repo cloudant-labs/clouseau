@@ -19,7 +19,7 @@ EngineWorker needs Engine
  */
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Scope, UIO, ZIO}
+import zio.{RIO, Scope, UIO, ZIO}
 
 class Engine(exchange: EngineExchange) {
   val engineId: Engine.EngineId = 1
@@ -29,12 +29,12 @@ class Engine(exchange: EngineExchange) {
   def makeAndAddWorkersUnit[W <: EngineWorker](
     numWorkers: Int,
     builder: EngineWorkerBuilder[W]
-  ): ZIO[Any with zio.Scope, Throwable, Unit] = {
+  ): RIO[Scope, Unit] = {
     val effects = (1 to numWorkers).toList.map(_ => makeAndAddWorkerZIO(builder))
     ZIO.mergeAll(effects)(zero = List.empty[W])((acc: List[W], w: W) => w :: acc).unit
   }
 
-  def makeAndAddWorkerZIO[W <: EngineWorker](builder: EngineWorkerBuilder[W]): ZIO[Any with Scope, Throwable, W] = {
+  def makeAndAddWorkerZIO[W <: EngineWorker](builder: EngineWorkerBuilder[W]): RIO[Scope, W] = {
     exchange.buildAndRegisterZIO(workerId => builder.build(engineId, workerId))
   }
 
@@ -64,7 +64,7 @@ object Engine {
   trait Error                   extends Throwable
   case object EngineIsSingleton extends Error
 
-  def make(): zio.ZIO[Any, Error, com.cloudant.ziose.core.Engine] = {
+  def make(): zio.IO[Error, com.cloudant.ziose.core.Engine] = {
     if (once) {
       ZIO.fail(EngineIsSingleton)
     } else {

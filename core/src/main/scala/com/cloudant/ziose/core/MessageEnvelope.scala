@@ -114,7 +114,7 @@ object MessageEnvelope {
     replyRef: ETerm,
     payload: Option[ETerm],
     private val base: Address,
-    reason: Option[_ <: Node.Error]
+    reason: Option[Node.Error]
   ) extends MessageEnvelope {
     def getPayload                = payload
     val workerId: Engine.WorkerId = base.workerId

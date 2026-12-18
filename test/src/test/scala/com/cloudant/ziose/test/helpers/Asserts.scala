@@ -88,7 +88,7 @@ object Asserts {
    * _ <- assertAlive(echo.id).debug("IsAlive(echo)")
    * }}}
    */
-  def assertAlive(address: core.Address, timeout: Duration = 2.seconds): ZIO[core.EngineWorker, Throwable, Unit] = for {
+  def assertAlive(address: core.Address, timeout: Duration = 2.seconds): RIO[core.EngineWorker, Unit] = for {
     worker <- ZIO.service[core.EngineWorker]
     result <- worker.exchange
       .isKnown(address)
@@ -108,7 +108,7 @@ object Asserts {
    * _ <- assertNotAlive(echo.id).debug("IsAlive(echo)")
    * }}}
    */
-  def assertNotAlive(address: core.Address, timeout: Duration = 2.seconds): ZIO[core.EngineWorker, Throwable, Unit] = {
+  def assertNotAlive(address: core.Address, timeout: Duration = 2.seconds): RIO[core.EngineWorker, Unit] = {
     for {
       worker <- ZIO.service[core.EngineWorker]
       result <- worker.exchange

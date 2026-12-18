@@ -111,7 +111,7 @@ class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adap
         logger.warn(s"[handleCast] Unexpected message: $msg ...")
     }
   }
-  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: core.Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace(s"onTermination ${ctx.name}: ${reason.getClass.getSimpleName} -> ${reason}") *>
       ZIO.succeed(exitFromTerminate.map(term => {
         val (from: Pid, reason) = term
