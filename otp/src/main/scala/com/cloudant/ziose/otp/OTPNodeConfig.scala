@@ -6,7 +6,7 @@ import zio.{Duration, durationInt}
 final case class OTPNodeConfig(
   name: String = "clouseau1",
   domain: String = "127.0.0.1",
-  cookie: String = OTPCookie.findOrGenerateCookie,
+  cookie: Option[String] = None,
   ping_timeout: Duration = 1.seconds,
   ping_interval: Duration = 60.seconds
 ) {
