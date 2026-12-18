@@ -28,7 +28,7 @@ class FakeCouchDB(manager: OTPProcessContext) {
   /** Most link table entries seen right after an `open`. */
   @volatile var peakLinks = 0
 
-  /** Entries in Clouseau's link table for its connection to this node, or 0 if not connected. */
+  /** Entries in Clouseau's link table for its connection to this node. Fails if they are not connected. */
   def links: Int = LinkTable.size(manager.mailbox.mbox, node.node())
 
   def rpc(mb: OtpMbox, req: OtpErlangObject): OtpErlangObject = {

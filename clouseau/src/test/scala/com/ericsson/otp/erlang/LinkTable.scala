@@ -5,9 +5,13 @@ package com.ericsson.otp.erlang
  */
 object LinkTable {
 
-  /** Entries in the link table of the connection from `mbox`'s node to `peerNode`, or 0 if not connected. */
+  /**
+   * Entries in the link table of the connection from `mbox`'s node to `peerNode`. Fails if there is no such connection,
+   * rather than opening a new one, whose empty table would make a leak check pass.
+   */
   def size(mbox: OtpMbox, peerNode: String): Int = {
-    val conn = mbox.home.getConnection(peerNode)
-    if (conn == null) 0 else conn.links.size
+    val conn = mbox.home.findConnection(peerNode)
+    if (conn == null) throw new IllegalStateException(s"${mbox.home.node()} has no connection to $peerNode")
+    conn.links.size()
   }
 }

@@ -866,7 +866,11 @@ public class OtpMbox {
         final OtpErlangPid remote = m.getSenderPid();
         final String node = remote.node();
         final boolean is_local = node.equals(home.node());
-        final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
+        // Never dial here. A remote link message arrives over a connection that
+        // is still registered. The 'noconnection' exits a failed connection
+        // sends arrive after it has been unregistered, and its link table has
+        // already been cleared, so there is nothing to update.
+        final OtpCookedConnection conn = is_local ? null : home.findConnection(node);
 
         switch (m.type()) {
         case OtpMsg.linkTag:
@@ -960,7 +964,8 @@ public class OtpMbox {
                 final OtpErlangPid remote = l[i].remote();
                 final String node = remote.node();
                 if (!node.equals(home.node())) {
-                    final OtpCookedConnection conn = home.getConnection(node);
+                    // Don't dial: if the connection is gone, so is its table.
+                    final OtpCookedConnection conn = home.findConnection(node);
                     if (conn != null)
                         conn.node_link(self, remote, false);
                 }
