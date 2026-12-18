@@ -23,9 +23,6 @@ class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(i
 
   def self(implicit adapter: Adapter) = Pid.toScala(adapter.self.pid)
 
-  /// We are not accessing this type directly in Clouseau
-  type Mailbox = Process
-
   /// spawnService is overridden by ClouseauNode
   def spawnService(builder: ActorBuilder.Sealed)(implicit
     adapter: Adapter
