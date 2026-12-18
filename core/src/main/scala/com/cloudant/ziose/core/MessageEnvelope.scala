@@ -4,10 +4,10 @@ import com.ericsson.otp.erlang.{OtpMsg, OtpErlangPid, OtpErlangException, OtpErl
 import Codec.{EAtom, EBinary, EListImproper, EPid, ERef, ETerm, ETuple}
 import zio._
 
-sealed trait MessageEnvelope extends WithWorkerId[Engine.WorkerId] {
+sealed trait MessageEnvelope extends WithWorkerId[Int] {
   val from: Option[EPid]
   val to: Address
-  val workerId: Engine.WorkerId
+  val workerId: Int
   val workerNodeName: Symbol
   def getPayload: Option[ETerm]
   def redirect(mapFn: Address => Address): MessageEnvelope
@@ -24,7 +24,7 @@ object MessageEnvelope {
   // TODO we need a builder pattern for these
   case class Init(to: Address) extends MessageEnvelope {
     val from                                                 = None
-    val workerId: Engine.WorkerId                            = to.workerId
+    val workerId: Int                                        = to.workerId
     val workerNodeName: Symbol                               = to.workerNodeName
     def getPayload                                           = None
     def redirect(mapFn: Address => Address): MessageEnvelope = {
@@ -33,9 +33,9 @@ object MessageEnvelope {
   }
 
   case class Link(from: Option[EPid], to: Address, private val base: Address) extends MessageEnvelope {
-    val workerId: Engine.WorkerId = base.workerId
-    val workerNodeName: Symbol    = base.workerNodeName
-    def getPayload                = None
+    val workerId: Int          = base.workerId
+    val workerNodeName: Symbol = base.workerNodeName
+    def getPayload             = None
     // when we forward the `Link` event we need to replace the `to` address so our message
     // would reach the local actor
     // Assume `PID` here and also that the dest `PID` is on the same worker
@@ -45,7 +45,7 @@ object MessageEnvelope {
     }
   }
   case class Send(from: Option[EPid], to: Address, payload: ETerm, private val base: Address) extends MessageEnvelope {
-    val workerId: Engine.WorkerId                            = base.workerId
+    val workerId: Int                                        = base.workerId
     val workerNodeName: Symbol                               = base.workerNodeName
     def getPayload                                           = Some(payload)
     def redirect(mapFn: Address => Address): MessageEnvelope = {
@@ -53,7 +53,7 @@ object MessageEnvelope {
     }
   }
   case class Exit(from: Option[EPid], to: Address, reason: ETerm, private val base: Address) extends MessageEnvelope {
-    val workerId: Engine.WorkerId                            = base.workerId
+    val workerId: Int                                        = base.workerId
     val workerNodeName: Symbol                               = base.workerNodeName
     def getPayload                                           = Some(reason)
     def redirect(mapFn: Address => Address): MessageEnvelope = {
@@ -61,9 +61,9 @@ object MessageEnvelope {
     }
   }
   case class Unlink(from: Option[EPid], to: Address, id: Long, private val base: Address) extends MessageEnvelope {
-    val workerId: Engine.WorkerId = base.workerId
-    val workerNodeName: Symbol    = base.workerNodeName
-    def getPayload                = None
+    val workerId: Int          = base.workerId
+    val workerNodeName: Symbol = base.workerNodeName
+    def getPayload             = None
     // when we forward the `Unlink` event we need to replace the `to` address so our message
     // would reach the local actor
     // Assume `PID` here and also that the dest `PID` is on the same worker
@@ -84,7 +84,7 @@ object MessageEnvelope {
     private val base: Address
   ) extends MessageEnvelope {
     def getPayload                                           = Some(ETuple(tag, ETuple(from.get, replyRef), payload))
-    val workerId: Engine.WorkerId                            = base.workerId
+    val workerId: Int                                        = base.workerId
     val workerNodeName: Symbol                               = base.workerNodeName
     def redirect(mapFn: Address => Address): MessageEnvelope = {
       copy(to = mapFn(to))
@@ -99,7 +99,7 @@ object MessageEnvelope {
     private val base: Address
   ) extends MessageEnvelope {
     def getPayload                                           = Some(payload)
-    val workerId: Engine.WorkerId                            = base.workerId
+    val workerId: Int                                        = base.workerId
     val workerNodeName: Symbol                               = base.workerNodeName
     def redirect(mapFn: Address => Address): MessageEnvelope = {
       copy(to = mapFn(to))
@@ -116,12 +116,12 @@ object MessageEnvelope {
     private val base: Address,
     reason: Option[_ <: Node.Error]
   ) extends MessageEnvelope {
-    def getPayload                = payload
-    val workerId: Engine.WorkerId = base.workerId
-    val workerNodeName: Symbol    = base.workerNodeName
-    def isError                   = reason.isDefined
-    def isSuccess                 = reason.isEmpty
-    def getCaller                 = from.get
+    def getPayload             = payload
+    val workerId: Int          = base.workerId
+    val workerNodeName: Symbol = base.workerNodeName
+    def isError                = reason.isDefined
+    def isSuccess              = reason.isEmpty
+    def getCaller              = from.get
     // when makeCall is used the Address is a PID
     def getCallee                                            = to.asInstanceOf[PID].pid
     def redirect(mapFn: Address => Address): MessageEnvelope = {
@@ -178,9 +178,9 @@ object MessageEnvelope {
     reason: ETerm,
     private val base: Address
   ) extends MessageEnvelope {
-    def getPayload                = Some(ETuple(EAtom("DOWN"), ref, EAtom("process"), from.get, reason))
-    val workerId: Engine.WorkerId = base.workerId
-    val workerNodeName: Symbol    = base.workerNodeName
+    def getPayload             = Some(ETuple(EAtom("DOWN"), ref, EAtom("process"), from.get, reason))
+    val workerId: Int          = base.workerId
+    val workerNodeName: Symbol = base.workerNodeName
     def redirect(mapFn: Address => Address): MessageEnvelope = {
       copy(to = mapFn(to))
     }
