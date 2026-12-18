@@ -866,7 +866,11 @@ public class OtpMbox {
         final OtpErlangPid remote = m.getSenderPid();
         final String node = remote.node();
         final boolean is_local = node.equals(home.node());
-        final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
+        // Never dial here. A remote link message arrives over a connection that
+        // is still registered. The 'noconnection' exits a failed connection
+        // sends arrive after it has been unregistered, and its link table has
+        // already been cleared, so there is nothing to update.
+        final OtpCookedConnection conn = is_local ? null : home.findConnection(node);
 
         switch (m.type()) {
         case OtpMsg.linkTag:
@@ -903,11 +907,19 @@ public class OtpMbox {
         }
 
         case AbstractConnection.unlinkIdAckTag:
-            links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId());
+            if (links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId())
+                    && conn != null) {
+                // Drop the connection-level entry too, otherwise it leaks.
+                conn.node_link(self, remote, false);
+            }
             break;
 
         case OtpMsg.exitTag:
             if (links.removeActiveLink(self, m.getSenderPid())) {
+                if (conn != null) {
+                    // Drop the connection-level entry too, otherwise it leaks.
+                    conn.node_link(self, remote, false);
+                }
                 queue.put(m);
                 notify_listeners();
             }
@@ -945,14 +957,19 @@ public class OtpMbox {
             final int len = l.length;
 
             for (int i = 0; i < len; i++) {
+                // Remove the connection entry for every link, including ones with an
+                // unlink in flight. unlink() only marks the link; the entry goes when
+                // the ack arrives, and closing this mailbox means it never will.
+                // The exit signal below is only for links that are not unlinking.
+                final OtpErlangPid remote = l[i].remote();
+                final String node = remote.node();
+                if (!node.equals(home.node())) {
+                    // Don't dial: if the connection is gone, so is its table.
+                    final OtpCookedConnection conn = home.findConnection(node);
+                    if (conn != null)
+                        conn.node_link(self, remote, false);
+                }
                 if (l[i].getUnlinking() == 0) {
-                    OtpErlangPid remote = l[i].remote();
-                    final String node = remote.node();
-                    if (!node.equals(home.node())) {
-                        final OtpCookedConnection conn = home.getConnection(node);
-                        if (conn != null)
-                            conn.node_link(self, remote, false);
-                    }
                     exit(1, remote, reason);
                 }
             }
