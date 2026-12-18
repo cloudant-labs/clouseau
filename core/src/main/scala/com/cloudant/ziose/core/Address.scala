@@ -3,21 +3,21 @@
 package com.cloudant.ziose.core
 
 sealed trait Address {
-  val workerId: Engine.WorkerId
+  val workerId: Int
   val workerNodeName: Symbol
   val isLocal: Boolean
   val isRemote: Boolean = !isLocal
 }
 
-case class PID(pid: Codec.EPid, workerId: Engine.WorkerId, workerNodeName: Symbol) extends Address {
+case class PID(pid: Codec.EPid, workerId: Int, workerNodeName: Symbol) extends Address {
   lazy val isLocal        = pid.node == workerNodeName
   override def toString() = s"<\"${workerId}:${workerNodeName.name}\", ${pid.toString()}>"
 }
-case class Name(name: Codec.EAtom, workerId: Engine.WorkerId, workerNodeName: Symbol) extends Address {
+case class Name(name: Codec.EAtom, workerId: Int, workerNodeName: Symbol) extends Address {
   val isLocal             = true
   override def toString() = s"<\"${workerId}:${workerNodeName.name}\", ${name.asString}>"
 }
-case class NameOnNode private (name: Codec.EAtom, node: Codec.EAtom, workerId: Engine.WorkerId, workerNodeName: Symbol)
+case class NameOnNode private (name: Codec.EAtom, node: Codec.EAtom, workerId: Int, workerNodeName: Symbol)
     extends Address {
   lazy val isLocal        = node.atom == workerNodeName
   override def toString() = s"<\"${workerId}:${workerNodeName.name}\", ${name.asString}@${node.asString}>"
@@ -27,14 +27,14 @@ case class NameOnNode private (name: Codec.EAtom, node: Codec.EAtom, workerId: E
 // TODO: Make these definitions private
 
 object Address {
-  def fromPid(pid: Codec.EPid, workerId: Engine.WorkerId, workerNodeName: Symbol) = {
+  def fromPid(pid: Codec.EPid, workerId: Int, workerNodeName: Symbol) = {
     PID(pid, workerId, workerNodeName)
   }
 
-  def fromName(name: Codec.EAtom, workerId: Engine.WorkerId, workerNodeName: Symbol) = {
+  def fromName(name: Codec.EAtom, workerId: Int, workerNodeName: Symbol) = {
     Name(name, workerId, workerNodeName)
   }
-  def fromRemoteName(name: Codec.EAtom, node: Codec.EAtom, workerId: Engine.WorkerId, workerNodeName: Symbol) = {
+  def fromRemoteName(name: Codec.EAtom, node: Codec.EAtom, workerId: Int, workerNodeName: Symbol) = {
     NameOnNode(name, node, workerId, workerNodeName)
   }
 

@@ -1,6 +1,6 @@
 package com.cloudant.ziose.scalang
 
-import com.cloudant.ziose.core.{Address, Codec, Engine, MessageEnvelope, PID, ProcessContext}
+import com.cloudant.ziose.core.{Address, Codec, MessageEnvelope, PID, ProcessContext}
 import com.cloudant.ziose.macros.CheckEnv
 import zio.{Fiber, LogLevel, Runtime, URIO, ZIO}
 
@@ -10,7 +10,7 @@ class Adapter private (
   process_ctx: Option[ProcessContext],
   snode: Option[SNode],
   type_factory: Option[TypeFactory],
-  val workerId: Engine.WorkerId,
+  val workerId: Int,
   val workerNodeName: Symbol
 ) {
   def ctx: ProcessContext  = process_ctx.getOrElse(throw InvalidAdapter)

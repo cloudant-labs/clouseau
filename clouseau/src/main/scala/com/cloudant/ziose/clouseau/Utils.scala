@@ -22,7 +22,6 @@ import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.ActorFactory
 import com.cloudant.ziose.otp
 import com.cloudant.ziose.otp.OTPNodeConfig
-import com.cloudant.ziose.core.Engine
 
 object Utils {
 
@@ -102,7 +101,7 @@ object Utils {
 
   def defaultConfig: ZIO[OTPNodeConfig, Throwable, Configuration] = mkConfig(ClouseauConfiguration())
 
-  def testEnvironment(engineId: Engine.EngineId, workerId: Engine.WorkerId, nodeName: String = "test") =
+  def testEnvironment(engineId: Int, workerId: Int, nodeName: String = "test") =
     otp.Utils.testEnvironment(engineId, workerId, nodeName)
 
   val logger = Runtime.removeDefaultLoggers

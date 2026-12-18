@@ -5,11 +5,11 @@ import zio.{&, Tag, Trace, UIO, URIO, ZIO}
 sealed trait EngineWorkerError            extends Exception
 case class NameAlreadyInUse(name: String) extends EngineWorkerError
 
-trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with ZioSupport {
+trait EngineWorker extends ForwardWithId[Int, MessageEnvelope] with ZioSupport {
   type Context <: ProcessContext
-  val id: Engine.WorkerId
+  val id: Int
   val nodeName: Symbol
-  val engineId: Engine.EngineId
+  val engineId: Int
   val exchange: EngineWorkerExchange
   def acquire: UIO[Unit]
   def release: UIO[Unit]
