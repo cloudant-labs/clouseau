@@ -246,11 +246,11 @@ class IndexServiceSpec extends JUnitRunnableSpec {
       val writer   = new IndexWriter(directory, writerConfig)
       val indexCfg = IndexServiceArgs(cfg, indexDir.getPath, queryParser, writer)
       val ctx      = new ServiceContext[IndexServiceArgs] { val args = indexCfg }
-      service <- node.spawnServiceZIO[IndexService, IndexServiceArgs](IndexServiceBuilder.make(node, ctx))
+      service <- node.spawnServiceZIO(IndexServiceBuilder.make(node, ctx))
     } yield service
   }
 
-  def callIndex(index: AddressableActor[_, _], msg: Any) = {
+  def callIndex(index: AddressableActor, msg: Any) = {
     for {
       result <- index
         .doTestCallTimeout(adapter.fromScala(msg), 3.seconds)
@@ -261,39 +261,39 @@ class IndexServiceSpec extends JUnitRunnableSpec {
     } yield result
   }
 
-  def updateD(index: AddressableActor[_, _], id: String, fields: List[(String, Any, List[(String, Any)])]) = {
+  def updateD(index: AddressableActor, id: String, fields: List[(String, Any, List[(String, Any)])]) = {
     for {
       result <- callIndex(index, ('update, id, fields))
     } yield result
   }
 
-  def update(index: AddressableActor[_, _], id: String) = {
+  def update(index: AddressableActor, id: String) = {
     for {
       timestamp <- Clock.currentTime(TimeUnit.MILLISECONDS)
       result    <- updateD(index, id, List(("timestamp", timestamp, List())))
     } yield result
   }
 
-  def search(index: AddressableActor[_, _], options: List[(Symbol, Any)]) = {
+  def search(index: AddressableActor, options: List[(Symbol, Any)]) = {
     for {
       result <- callIndex(index, ('search, options))
     } yield result
   }
 
-  def query(index: AddressableActor[_, _], query: String) = {
+  def query(index: AddressableActor, query: String) = {
     search(index, List(('query, query)))
   }
 
-  def sort(index: AddressableActor[_, _], sort: String) = {
+  def sort(index: AddressableActor, sort: String) = {
     search(index, List(('sort, sort)))
   }
 
-  def highlight(index: AddressableActor[_, _], query: String, highlightFields: List[String]) = {
+  def highlight(index: AddressableActor, query: String, highlightFields: List[String]) = {
     search(index, List(('query, query), ('highlight_fields, highlightFields)))
   }
 
   def group1(
-    index: AddressableActor[_, _],
+    index: AddressableActor,
     query: String,
     field: String,
     refresh: Boolean,
@@ -306,13 +306,13 @@ class IndexServiceSpec extends JUnitRunnableSpec {
     } yield result
   }
 
-  def setUpdateSeq(index: AddressableActor[_, _], seq: Int) = {
+  def setUpdateSeq(index: AddressableActor, seq: Int) = {
     for {
       result <- callIndex(index, ('set_update_seq, seq))
     } yield result
   }
 
-  def stopIndex(index: AddressableActor[_, _]) = {
+  def stopIndex(index: AddressableActor) = {
     for {
       _ <- index.exit(EAtom("normal"))
     } yield ()

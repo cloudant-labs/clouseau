@@ -8,7 +8,7 @@ import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import zio.test.Assertion._
 
-import com.cloudant.ziose.core
+import com.cloudant.ziose.core.{ActorBuilder, ActorFactory, AddressableActor, Codec, EngineWorker, Node, ProcessContext}
 import com.cloudant.ziose.scalang.{Adapter, Pid, Service, ServiceContext, SNode}
 import zio.test._
 import zio.test.TestAspect
@@ -36,60 +36,58 @@ class SupervisorService(ctx: ServiceContext[None.type])(implicit adapter: Adapte
   }
 }
 
-private object SupervisorService extends core.ActorConstructor[SupervisorService] {
+private object SupervisorService {
   val TIMEOUT = 2.seconds
   private def make(
     node: SNode,
     name: String,
     service_context: ServiceContext[None.type]
-  ): core.ActorBuilder.Builder[SupervisorService, core.ActorBuilder.State.Spawnable] = {
-    def maker[PContext <: core.ProcessContext](process_context: PContext): SupervisorService = {
+  ): ActorBuilder.Builder[ActorBuilder.State.Spawnable] = {
+    def maker(process_context: ProcessContext): SupervisorService = {
       new SupervisorService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
-    core
-      .ActorBuilder()
+    ActorBuilder()
       // TODO get capacity from config
       .withCapacity(16)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
   def startZIO(
     node: SNode,
     name: String
-  ): ZIO[core.EngineWorker & core.Node & core.ActorFactory, core.Node.Error, core.AddressableActor[_, _]] = {
+  ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor] = {
     val ctx: ServiceContext[None.type] = {
       new ServiceContext[None.type] {
         val args: None.type = None
       }
     }
 
-    node.spawnServiceZIO[SupervisorService, None.type](make(node, name, ctx))
+    node.spawnServiceZIO(make(node, name, ctx))
   }
 
   def monitor(
-    actor: core.AddressableActor[_, _],
-    target: core.Codec.ETerm
-  ): ZIO[core.Node, _ <: core.Node.Error, Either[Symbol, Reference]] = for {
+    actor: AddressableActor,
+    target: Codec.ETerm
+  ): ZIO[Node, _ <: Node.Error, Either[Symbol, Reference]] = for {
     result <- actor
-      .doTestCallTimeout(core.Codec.ETuple(core.Codec.EAtom("monitor"), target), TIMEOUT)
+      .doTestCallTimeout(Codec.ETuple(Codec.EAtom("monitor"), target), TIMEOUT)
       .delay(100.millis)
       .repeatUntil(_.isSuccess)
       .map(result => result.payload.get)
       .timeout(TIMEOUT)
   } yield (result match {
-    case None                         => Left(Symbol("timeout"))
-    case Some(atom: core.Codec.EAtom) => Left(Symbol(atom.asString))
-    case Some(ref: core.Codec.ERef)   => Right(Reference.toScala(ref))
-    case Some(value)                  => Left(Symbol("unknown"))
+    case None                    => Left(Symbol("timeout"))
+    case Some(atom: Codec.EAtom) => Left(Symbol(atom.asString))
+    case Some(ref: Codec.ERef)   => Right(Reference.toScala(ref))
+    case Some(value)             => Left(Symbol("unknown"))
   })
 
-  def history(actor: core.AddressableActor[_, _]): ZIO[core.Node, _ <: core.Node.Error, Option[List[Any]]] = {
+  def history(actor: AddressableActor): ZIO[Node, _ <: Node.Error, Option[List[Any]]] = {
     val adapter = Adapter.mockAdapterWithFactory(ClouseauTypeFactory)
     actor
-      .doTestCallTimeout(core.Codec.EAtom("history"), TIMEOUT)
+      .doTestCallTimeout(Codec.EAtom("history"), TIMEOUT)
       .delay(100.millis)
       .repeatUntil(_.isSuccess)
       .map(result => adapter.toScala(result.payload.get).asInstanceOf[List[Any]])
@@ -104,7 +102,7 @@ class ServiceSpec extends JUnitRunnableSpec {
       test("trapMonitorExit is called when child stops")(
         for {
           node       <- Utils.clouseauNode
-          worker     <- ZIO.service[core.EngineWorker]
+          worker     <- ZIO.service[EngineWorker]
           actor      <- TestService.start(node, "ServiceSpecTrapMonitorExitSuite.Actor.Stops")
           supervisor <- SupervisorService.startZIO(node, "ServiceSpecTrapMonitorExitSuite.Supervisor.Stops")
           address = actor.self
@@ -124,7 +122,7 @@ class ServiceSpec extends JUnitRunnableSpec {
       test("trapMonitorExit is called when child killed")(
         for {
           node       <- Utils.clouseauNode
-          worker     <- ZIO.service[core.EngineWorker]
+          worker     <- ZIO.service[EngineWorker]
           actor      <- TestService.start(node, "ServiceSpecTrapMonitorExitSuite.Actor.Stops")
           supervisor <- SupervisorService.startZIO(node, "ServiceSpecTrapMonitorExitSuite.Supervisor.Stops")
           address = actor.self
@@ -144,7 +142,7 @@ class ServiceSpec extends JUnitRunnableSpec {
       test("trapMonitorExit is called when child crashes")(
         for {
           node       <- Utils.clouseauNode
-          worker     <- ZIO.service[core.EngineWorker]
+          worker     <- ZIO.service[EngineWorker]
           actor      <- TestService.start(node, "ServiceSpecTrapMonitorExitSuite.Actor.crashByException")
           supervisor <- SupervisorService.startZIO(node, "ServiceSpecTrapMonitorExitSuite.Supervisor.crashByException")
           address = actor.self

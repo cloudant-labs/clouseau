@@ -17,12 +17,11 @@ import scalang._
 
 import _root_.com.cloudant.ziose.core
 import core.ProcessContext
-import core.ActorConstructor
 import core.ActorBuilder
 
-object IndexServiceBuilder extends ActorConstructor[IndexService] {
+object IndexServiceBuilder {
   def make(node: SNode, service_ctx: ServiceContext[IndexServiceArgs]) = {
-    def maker[PContext <: ProcessContext](process_context: PContext): IndexService = {
+    def maker(process_context: ProcessContext): IndexService = {
       new IndexService(service_ctx)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -31,6 +30,5 @@ object IndexServiceBuilder extends ActorConstructor[IndexService] {
     ActorBuilder()
       .withOptionalCapacityExponent(capacityExponent)
       .withMaker(maker)
-      .build(this)
   }
 }

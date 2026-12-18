@@ -27,14 +27,14 @@ class IndexOpenFailureSpec extends JUnitRunnableSpec {
       node <- Utils.clouseauNode
       _    <- ZIO.service[EngineWorker]
       ctx = new ServiceContext[Configuration] { val args: Configuration = cfg }
-      manager <- node.spawnServiceZIO[IndexManagerService, Configuration](
+      manager <- node.spawnServiceZIO(
         IndexManagerServiceBuilder.make(node, ctx)
       )
       peer <- TestService.start(node, "peer_open_failure")
     } yield (manager, peer.actor)
   }
 
-  def openCall(manager: AddressableActor[_, _], peer: AddressableActor[_, _], path: String) = {
+  def openCall(manager: AddressableActor, peer: AddressableActor, path: String) = {
     manager
       .doTestCallTimeout(adapter.fromScala(('open, peer.self.pid, path, Map("name" -> "standard"))), 3.seconds)
       .delay(100.millis)

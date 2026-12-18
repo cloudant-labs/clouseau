@@ -14,7 +14,7 @@ Eshell V13.2.2.6  (abort with ^G)
 import com.cloudant.ziose.macros.CheckEnv
 import com.cloudant.ziose.{core, scalang}
 import core.ActorBuilder.State
-import core.{ActorBuilder, ActorConstructor, BuildInfo, Codec, ProcessContext}
+import core.{ActorBuilder, BuildInfo, Codec, ProcessContext}
 import scalang.{Adapter, Pid, SNode, Service, ServiceContext}
 
 import java.nio.charset.StandardCharsets
@@ -96,15 +96,15 @@ class InitService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter)
   )
 }
 
-private object InitService extends ActorConstructor[InitService] {
+private object InitService {
   val logger = LoggerFactory.getLogger("clouseau.InitServiceBuilder")
 
   def make(
     node: SNode,
     service_context: ServiceContext[Configuration],
     name: String
-  ): ActorBuilder.Builder[InitService, State.Spawnable] = {
-    def maker[PContext <: ProcessContext](process_context: PContext): InitService = {
+  ): ActorBuilder.Builder[State.Spawnable] = {
+    def maker(process_context: ProcessContext): InitService = {
       new InitService(service_context)(Adapter(process_context, node, ClouseauTypeFactory))
     }
 
@@ -114,7 +114,6 @@ private object InitService extends ActorConstructor[InitService] {
       .withOptionalCapacityExponent(capacityExponent)
       .withName(name)
       .withMaker(maker)
-      .build(this)
   }
 
 }

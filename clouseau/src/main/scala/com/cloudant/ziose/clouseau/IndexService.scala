@@ -62,10 +62,7 @@ import java.util.HashSet
 import conversions._
 import Utils.ensureElementsType
 import java.lang.Throwable
-import com.cloudant.ziose.core.ProcessContext
-import com.cloudant.ziose.core.Codec
-import com.cloudant.ziose.core.EngineWorker
-import com.cloudant.ziose.core.Node
+import com.cloudant.ziose.core.{EngineWorker, Codec, Node, ProcessContext}
 import zio.Cause
 import zio.ZIO
 import zio.&
@@ -144,7 +141,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
     logger.debug(prefix_name("Opened at update_seq %d".format(updateSeq)))
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination(reason: Codec.ETerm, ctx: ProcessContext) = {
     ZIO.logTrace("onTermination") *> ZIO.succeedBlocking(exit(Codec.toScala(reason)))
   }
 
@@ -1012,7 +1009,7 @@ object IndexService {
             case Right(serviceArgs) =>
               val serviceCtx = new ServiceContext[IndexServiceArgs] { val args = serviceArgs }
               val spawned = node
-                .spawnServiceZIO[IndexService, IndexServiceArgs](IndexServiceBuilder.make(node, serviceCtx))
+                .spawnServiceZIO(IndexServiceBuilder.make(node, serviceCtx))
                 .map(actor => ('ok, Pid.toScala(actor.self.pid)))
               restore(spawned)
                 .catchAll { error =>

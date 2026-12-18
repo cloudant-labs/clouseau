@@ -43,7 +43,7 @@ class IndexCleanupServiceSpec extends JUnitRunnableSpec {
       worker <- ZIO.service[EngineWorker]
       cfg    <- Utils.defaultConfig
       val ctx = new ServiceContext[Configuration] { val args: Configuration = cfg }
-      cleanup <- node.spawnServiceZIO[IndexCleanupService, Configuration](
+      cleanup <- node.spawnServiceZIO(
         IndexCleanupServiceBuilder.make(node, ctx)
       )
       _ <- cleanup.doTestCast(adapter.fromScala(msg))
