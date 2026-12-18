@@ -40,7 +40,7 @@ case class ClouseauSupervisor(
   val TERMINATION_TIMEOUT = Duration.fromSeconds(3)
   val logger = LoggerFactory.getLogger("clouseau.supervisor")
 
-  override def onInit(_ctx: ProcessContext): ZIO[Any, Throwable, _ <: ActorResult] = {
+  override def onInit(_ctx: ProcessContext): Task[ActorResult] = {
     val cnode   = adapter.node.asInstanceOf[ClouseauNode]
     val noneCtx = new ServiceContext[None.type] { val args = None }
     (for {

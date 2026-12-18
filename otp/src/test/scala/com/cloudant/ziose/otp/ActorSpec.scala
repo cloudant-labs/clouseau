@@ -22,13 +22,11 @@ class TestActor()(implicit ctx: ProcessContext) extends Actor {
   var throwFromTerminate: Option[String] = None
   var exitFromTerminate: Option[String]  = None
 
-  override def onInit(ctx: ProcessContext): Task[_ <: ActorResult] = {
+  override def onInit(ctx: ProcessContext): Task[ActorResult] = {
     ZIO.logTrace(s"onInit ${ctx.name}").as(ActorResult.Continue())
   }
 
-  override def onMessage(msg: MessageEnvelope, ctx: ProcessContext)(implicit
-    trace: Trace
-  ): Task[_ <: ActorResult] = {
+  override def onMessage(msg: MessageEnvelope, ctx: ProcessContext): Task[ActorResult] = {
     val result = msg.getPayload match {
       case Some(ETuple(EAtom("interrupt"), fiberName: EAtom)) =>
         ctx.interruptNamedFiber(fiberName.atom).as(ActorResult.Continue())

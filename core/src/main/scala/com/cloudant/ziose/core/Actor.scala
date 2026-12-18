@@ -1,7 +1,7 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Cause, Duration, Trace, UIO, ZIO}
+import zio.{Cause, Duration, Task, Trace, UIO, ZIO}
 import java.util.concurrent.atomic.AtomicBoolean
 import zio.Promise
 import zio.logging.LogAnnotation
@@ -309,11 +309,9 @@ object AddressableActor {
  */
 
 trait Actor {
-  def onInit(ctx: ProcessContext): ZIO[Any, Throwable, _ <: ActorResult]
-  def onMessage(msg: MessageEnvelope, ctx: ProcessContext)(implicit
-    trace: Trace
-  ): ZIO[Any, Throwable, _ <: ActorResult]
-  def onTermination(reason: Codec.ETerm, ctx: ProcessContext): ZIO[Any, Throwable, Unit]
+  def onInit(ctx: ProcessContext): Task[ActorResult]
+  def onMessage(msg: MessageEnvelope, ctx: ProcessContext): Task[ActorResult]
+  def onTermination(reason: Codec.ETerm, ctx: ProcessContext): Task[Unit]
 }
 
 trait ActorCallback {

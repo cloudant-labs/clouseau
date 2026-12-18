@@ -271,14 +271,14 @@ class Process(implicit val adapter: Adapter) extends ProcessLike[Adapter] with Z
     sendAfterCommon(sendZIO(dest, Pid.toScala(self.pid), msg), delay)
   }
 
-  override def onInit(_ctx: ProcessContext): Task[_ <: ActorResult] = {
+  override def onInit(_ctx: ProcessContext): Task[ActorResult] = {
     ZIO.succeed(handleInit()).as(ActorResult.Continue())
   }
 
   override def onMessage(
     event: MessageEnvelope,
     ctx: ProcessContext
-  )(implicit trace: Trace): Task[_ <: ActorResult] = {
+  ): Task[ActorResult] = {
     event.getPayload match {
       case None        => ZIO.succeed(handleMessage(())).as(ActorResult.Continue())
       case Some(value) => ZIO.succeed(handleMessage(adapter.toScala(value))).as(ActorResult.Continue())
@@ -405,7 +405,7 @@ class Service[A](ctx: ServiceContext[A])(implicit adapter: Adapter) extends Proc
   override def onMessage(
     event: MessageEnvelope,
     ctx: ProcessContext
-  )(implicit trace: Trace): ZIO[Any, Throwable, _ <: ActorResult] = {
+  ): Task[ActorResult] = {
     event match {
       case msg: MessageEnvelope.Call =>
         msg.payload match {

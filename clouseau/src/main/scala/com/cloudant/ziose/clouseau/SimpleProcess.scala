@@ -6,7 +6,7 @@ import zio._
 
 class SimpleProcess(fun: scalang.Process => Unit)(implicit adapter: scalang.Adapter)
     extends scalang.Process()(adapter) {
-  override def onInit(ctx: ProcessContext): ZIO[Any, Throwable, _ <: ActorResult] = {
+  override def onInit(ctx: ProcessContext): Task[ActorResult] = {
     ZIO.succeedBlocking {
       fun(this)
       ActorResult.Stop()
