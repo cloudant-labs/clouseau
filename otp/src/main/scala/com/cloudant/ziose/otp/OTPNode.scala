@@ -48,7 +48,7 @@ object OTPNode {
       service <-
         for {
           _           <- ZIO.logDebug(s"Creating OtpNode($cfg)")
-          cookie      <- cfg.cookie.fold(ZIO.attempt(OTPCookie.findOrGenerateCookie))(ZIO.succeed(_))
+          cookie      <- ZIO.fromOption(cfg.cookie).orElseFail(new IllegalArgumentException("Node cookie is not set"))
           nodeProcess <- NodeProcess.make(name, cookie, queue, accessKey, cfg.ping_timeout)
           fiber       <- nodeProcess.stream.runDrain.fork
           nodeScope   <- ZIO.scope

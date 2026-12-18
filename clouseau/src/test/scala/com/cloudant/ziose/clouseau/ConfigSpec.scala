@@ -9,9 +9,11 @@ import com.cloudant.ziose.test.helpers.TestRunner
 import org.junit.runner.RunWith
 import pureconfig.ConfigSource
 import pureconfig.error.{ConvertFailure, ConfigReaderException}
-import zio.{LogLevel, durationInt}
+import zio.{LogLevel, ZIO, durationInt}
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 import zio.test._
+
+import java.nio.file.{Files, Path}
 
 @RunWith(classOf[ZTestJUnitRunner])
 class ConfigSpec extends JUnitRunnableSpec {
@@ -179,8 +181,63 @@ class ConfigSpec extends JUnitRunnableSpec {
         test("Cookie is hidden in toString") {
           assertTrue(!OTPNodeConfig(cookie = Some("testcookie")).toString.contains("testcookie"))
         },
-        test("Cookie is not looked up or generated while building the default config") {
+        test("Default cookie value is empty") {
           assertTrue(OTPNodeConfig().cookie.isEmpty, Configuration().node.cookie.isEmpty)
+        },
+        test("Loading a config does not look up or generate a cookie") {
+          withCookieEnv { home =>
+            for {
+              withCookie    <- AppCfg.fromHoconFile("src/test/resources/testApp.conf")
+              withoutCookie <- AppCfg.fromHoconFile("src/test/resources/testNoCookieApp.conf")
+              created = home.resolve(".erlang.cookie").toFile.exists
+            } yield assertTrue(
+              withCookie.config.head.node.cookie == Some("cookie"),
+              withoutCookie.config.head.node.cookie.isEmpty,
+              !created
+            )
+          }
+        },
+        test("Loading a config with a cookie works when the home directory is unusable") {
+          withCookieEnv { home =>
+            // a regular file can't contain ~/.erlang.cookie, so any lookup would fail
+            val notADir = home.resolve("not-a-dir")
+            for {
+              _        <- ZIO.attempt(Files.createFile(notADir))
+              _        <- ZIO.attempt(System.setProperty("user.home", notADir.toString))
+              appCfg   <- AppCfg.fromHoconFile("src/test/resources/testApp.conf")
+              resolved <- AppCfg.resolveCookie(appCfg.config.head)
+            } yield assertTrue(resolved.node.cookie == Some("cookie"))
+          }
+        },
+        test("resolveCookie keeps a configured cookie and does not touch the home directory") {
+          withCookieEnv { home =>
+            for {
+              resolved <- AppCfg.resolveCookie(Configuration(node = OTPNodeConfig(cookie = Some("configured"))))
+              created = home.resolve(".erlang.cookie").toFile.exists
+            } yield assertTrue(resolved.node.cookie == Some("configured"), !created)
+          }
+        },
+        test("resolveCookie generates and persists a cookie when none is configured") {
+          withCookieEnv { home =>
+            for {
+              first  <- AppCfg.resolveCookie(Configuration())
+              second <- AppCfg.resolveCookie(Configuration())
+              created = home.resolve(".erlang.cookie").toFile.exists
+            } yield assertTrue(
+              first.node.cookie.exists(_.nonEmpty),
+              first.node.cookie == second.node.cookie,
+              created
+            )
+          }
+        },
+        test("resolveCookie uses -Dcookie when none is configured") {
+          withCookieEnv { home =>
+            for {
+              _        <- ZIO.attempt(System.setProperty("cookie", "fromProperty"))
+              resolved <- AppCfg.resolveCookie(Configuration())
+              created = home.resolve(".erlang.cookie").toFile.exists
+            } yield assertTrue(resolved.node.cookie == Some("fromProperty"), !created)
+          }
         },
         test("Cookie is optional in the config file") {
           for {
@@ -195,9 +252,39 @@ class ConfigSpec extends JUnitRunnableSpec {
           assertTrue(
             !AppCfg.otpNodeConfigWriter.to(OTPNodeConfig(cookie = Some("testcookie"))).render().contains("testcookie")
           )
+        },
+        test("Resolved cookie is masked in the printed config") {
+          for {
+            resolved <- AppCfg.resolveCookie(Configuration(node = OTPNodeConfig(cookie = Some("secretcookie"))))
+            printed = AppCfg(config = List(resolved)).toString
+          } yield assertTrue(printed.contains("****"), !printed.contains("secretcookie"))
         }
-      )
+      ) @@ TestAspect.sequential // the cookie lookup tests change system properties
     )
+  }
+
+  /**
+   * Runs `body` with `user.home` pointing at an empty temporary directory and without `-Dcookie` or `-Dcookie.file`, so
+   * that the cookie lookup can be observed without touching the real home directory. The properties are restored
+   * afterwards.
+   */
+  private def withCookieEnv[A](body: Path => ZIO[Any, Throwable, A]): ZIO[Any, Throwable, A] = {
+    val keys    = List("user.home", "cookie", "cookie.file")
+    val acquire = ZIO.attempt {
+      val saved = keys.map(k => k -> Option(System.getProperty(k)))
+      val home  = Files.createTempDirectory("clouseau-cookie-test")
+      System.setProperty("user.home", home.toString)
+      System.clearProperty("cookie")
+      System.clearProperty("cookie.file")
+      (saved, home)
+    }
+    ZIO.acquireReleaseWith(acquire) { case (saved, home) =>
+      ZIO.succeed {
+        saved.foreach { case (k, v) => v.fold(System.clearProperty(k))(System.setProperty(k, _)) }
+        Option(home.toFile.listFiles).foreach(_.foreach(_.delete()))
+        home.toFile.delete()
+      }
+    } { case (_, home) => body(home) }
   }
 }
 
