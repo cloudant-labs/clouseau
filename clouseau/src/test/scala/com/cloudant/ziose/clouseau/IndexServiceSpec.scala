@@ -315,6 +315,15 @@ class IndexServiceSpec extends JUnitRunnableSpec {
   def stopIndex(index: AddressableActor[_, _]) = {
     for {
       _ <- index.exit(EAtom("normal"))
+      // exit only asks the index to stop. The actor is unregistered before IndexService.exit releases the writer, so
+      // wait for the lock itself: the next test opens a new writer on the same directory.
+      _ <- ZIO
+        .attemptBlocking(IndexWriter.isLocked(new NIOFSDirectory(indexDir, new NativeFSLockFactory())))
+        .delay(10.millis)
+        .repeatUntil(locked => !locked)
+        .timeoutFail(new IllegalStateException(s"Index at $indexDir still holds its write lock after 5 seconds"))(
+          5.seconds
+        )
     } yield ()
   }
 
