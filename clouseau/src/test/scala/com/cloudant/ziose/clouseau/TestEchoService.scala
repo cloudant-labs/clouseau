@@ -184,6 +184,9 @@ class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adap
       } catch {
         case e: UncheckedIOException if e.getCause().isInstanceOf[FileSystemException] =>
           Left(e.getCause().asInstanceOf[FileSystemException])
+        // The directory can go away between the isDirectory check and the walk, and then Files.find throws directly
+        case e: FileSystemException =>
+          Left(e)
       }
     }
   }
