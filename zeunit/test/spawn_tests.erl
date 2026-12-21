@@ -112,7 +112,12 @@ stop_service(Name) ->
 register_service(Name, Pid) ->
     case ets:info(?MODULE, id) of
         undefined ->
-            ets:new(?MODULE, [set, public, named_table]),
+            try
+                ets:new(?MODULE, [set, public, named_table])
+            catch
+                % another process created it after the check
+                error:badarg -> ok
+            end,
             ets:insert(?MODULE, {Name, Pid});
         Tid ->
             ets:insert(Tid, {Name, Pid})
