@@ -9,8 +9,9 @@ object TestJarMain extends ZIOAppDefault {
   override def run: RIO[ZIOAppArgs & Scope, Unit] =
     for {
       appCfg <- AppCfg.makeConfig()
-      nodeIdx         = 0
-      workerCfg       = appCfg.config(nodeIdx)
+      nodeIdx = 0
+      // Main.app needs the cookie resolved, as Main.run does
+      workerCfg <- AppCfg.resolveCookie(appCfg.config(nodeIdx))
       loggerCfg       = appCfg.logger
       metricsRegistry = ClouseauMetrics.makeRegistry
       metricsLayer    = ClouseauMetrics.makeLayer(metricsRegistry)

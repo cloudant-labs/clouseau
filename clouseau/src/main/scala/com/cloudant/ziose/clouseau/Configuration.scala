@@ -1,7 +1,7 @@
 package com.cloudant.ziose.clouseau
 
 import com.cloudant.ziose.core.Exponent
-import com.cloudant.ziose.otp.OTPNodeConfig
+import com.cloudant.ziose.otp.{OTPCookie, OTPNodeConfig}
 import com.typesafe.config.{ConfigFactory, ConfigRenderOptions}
 import pureconfig.ConfigWriter
 import pureconfig.error.{ConfigReaderException, FailureReason}
@@ -224,7 +224,7 @@ object AppCfg {
 
   implicit val otpNodeConfigReader: ConfigReader[OTPNodeConfig] = deriveReader
   implicit val otpNodeConfigWriter: ConfigWriter[OTPNodeConfig] =
-    deriveWriter[OTPNodeConfig].contramap(c => c.copy(cookie = "****"))
+    deriveWriter[OTPNodeConfig].contramap(c => c.copy(cookie = c.cookie.map(_ => "****")))
 
   implicit val exponentReader: ConfigReader[Exponent] = ConfigReader[Int].emap(CapacityConfiguration.validateExponent)
   implicit val exponentWriter: ConfigWriter[Exponent] = deriveWriter
@@ -331,6 +331,25 @@ object AppCfg {
         )
       )
     )
+
+  /**
+   * Fills in the node cookie when the configuration doesn't set one.
+   *
+   * The lookup (`-Dcookie`, `-Dcookie.file`, then `~/.erlang.cookie`, which is created if missing) has side effects, so
+   * it must not run while the configuration is being built or read. It runs here, once, at startup and only when the
+   * configuration has no cookie. The resolved configuration is what gets logged (with the cookie masked).
+   */
+  def resolveCookie(config: Configuration): Task[Configuration] =
+    config.node.cookie match {
+      case Some(_) => ZIO.succeed(config)
+      case None    =>
+        for {
+          _ <- ZIO.logInfo(
+            "No cookie in the configuration, using -Dcookie, -Dcookie.file or ~/.erlang.cookie (generated if missing)"
+          )
+          cookie <- ZIO.attempt(OTPCookie.findOrGenerateCookie)
+        } yield config.copy(node = config.node.copy(cookie = Some(cookie)))
+    }
 
   def makeConfig(): ZIO[ZIOAppArgs, Throwable, AppCfg] =
     for {

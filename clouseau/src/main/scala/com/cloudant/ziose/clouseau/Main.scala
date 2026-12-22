@@ -69,8 +69,9 @@ object Main extends ZIOAppDefault {
 
   override def run: RIO[ZIOAppArgs & Scope, Unit] =
     for {
-      appCfg    <- AppCfg.makeConfig()
-      workerCfg <- patchConfig(appCfg.config(appCfg.configIndex))
+      appCfg     <- AppCfg.makeConfig()
+      patchedCfg <- patchConfig(appCfg.config(appCfg.configIndex))
+      workerCfg  <- AppCfg.resolveCookie(patchedCfg)
       loggerCfg = appCfg.logger
       _ <- ZIO.logInfo(s"Resolved configuration: ${appCfg.copy(config = List(workerCfg))}")
       metricsRegistry = ClouseauMetrics.makeRegistry
