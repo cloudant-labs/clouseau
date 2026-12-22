@@ -285,7 +285,12 @@ public class OtpCookedConnection extends AbstractConnection {
         }
     }
 
-    synchronized void node_link(OtpErlangPid local, OtpErlangPid remote, boolean add)
+    /*
+     * Not synchronized: Links does its own locking. OtpMbox calls this holding
+     * the mailbox monitor, while breakLinks() takes the mailbox monitor holding
+     * this connection's, so taking the connection's here can deadlock.
+     */
+    void node_link(OtpErlangPid local, OtpErlangPid remote, boolean add)
     {
         if (add) {
                 links.addLink(local, remote, true);

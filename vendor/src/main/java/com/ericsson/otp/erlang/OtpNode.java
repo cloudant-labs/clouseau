@@ -604,6 +604,21 @@ public class OtpNode extends OtpLocalNode {
     }
 
     /*
+     * The existing connection to anode, or null. Unlike getConnection() this
+     * never opens a connection, so code that only cleans up after a link can
+     * use it without re-dialling a peer that has just gone away.
+     */
+    OtpCookedConnection findConnection(final String anode) {
+        // A pid has the full node name, but a caller of monitorNamed() may have
+        // left out the host. OtpPeer fills it in, as it does in getConnection().
+        final String fullName = anode.indexOf('@') < 0
+            ? new OtpPeer(anode, transportFactory).node() : anode;
+        synchronized (connections) {
+            return connections.get(fullName);
+        }
+    }
+
+    /*
      * find or create a connection to the given node
      */
     OtpCookedConnection getConnection(final String anode) {
