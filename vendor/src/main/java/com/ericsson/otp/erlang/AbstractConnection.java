@@ -979,6 +979,7 @@ public abstract class AbstractConnection extends Thread {
     // used by send and send_reg (message types with payload)
     protected synchronized void do_send(final OtpOutputStream header,
             final OtpOutputStream payload) throws IOException {
+        checkSocket();
         try {
             if (traceLevel >= sendThreshold) {
                 // Need to decode header and output buffer to show trace
@@ -1004,14 +1005,25 @@ public abstract class AbstractConnection extends Thread {
             payload.writeTo(out);
             out.flush();
         } catch (final IOException e) {
-            close();
+            // Not close(): OtpCookedConnection overrides it to tell linked
+            // mailboxes, and that can't wait for their monitors while we hold
+            // this one. The reader thread fails its read and calls close().
+            socket.close();
             throw e;
+        }
+    }
+
+    // a send can get the monitor just after another one failed
+    private void checkSocket() throws IOException {
+        if (socket == null) {
+            throw new IOException("socket was closed");
         }
     }
 
     // used by the other message types
     protected synchronized void do_send(final OtpOutputStream header)
             throws IOException {
+        checkSocket();
         try {
             if (traceLevel >= ctrlThreshold) {
                 try {
@@ -1025,7 +1037,7 @@ public abstract class AbstractConnection extends Thread {
             }
             header.writeToAndFlush(socket.getOutputStream());
         } catch (final IOException e) {
-            close();
+            socket.close(); // not close(), as above
             throw e;
         }
     }
