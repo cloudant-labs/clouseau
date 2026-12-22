@@ -157,7 +157,7 @@ class OTPProcessContext private (
   def monitor(monitored: Address) = mailbox.monitor(monitored)
   def demonitor(ref: Codec.ERef)  = mailbox.demonitor(ref)
 
-  def nextEvent: ZIO[Any, Nothing, Option[MessageEnvelope]] = {
+  def nextEvent: UIO[Option[MessageEnvelope]] = {
     mailbox.nextEvent.flatMap(e => ZIO.succeed(handleGenMsg(e)))
   }
 
@@ -198,13 +198,14 @@ class OTPProcessContext private (
 
   def forkScopedWithFinalizerExit[R, E, A, R1 <: R](
     effect: ZIO[R, E, A],
-    finalizer: Exit[Any, Any] => UIO[Any]
+    finalizer: Exit[Any, Any] => URIO[R, A]
   )(implicit trace: Trace): URIO[R, Fiber.Runtime[E, A]] = for {
-    _     <- scope.addFinalizerExit(finalizer)
-    fiber <- effect.forkIn(scope)
+    dependencies <- ZIO.environment[R]
+    _            <- scope.addFinalizerExit(finalizer(_).provideEnvironment(dependencies))
+    fiber        <- effect.forkIn(scope)
   } yield fiber
 
-  def call(msg: MessageEnvelope.Call): ZIO[Node, _ <: Node.Error, MessageEnvelope.Response] = for {
+  def call(msg: MessageEnvelope.Call): ZIO[Node, Node.Error, MessageEnvelope.Response] = for {
     node          <- ZIO.service[Node]
     resultChannel <- Promise.make[Nothing, Either[Node.Error, MessageEnvelope.Response]]
     _             <- ZIO.succeed(inProgressCalls += Tuple2(msg.ref, resultChannel))

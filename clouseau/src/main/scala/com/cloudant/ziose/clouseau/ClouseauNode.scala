@@ -56,7 +56,7 @@ class ClouseauNode(implicit
 
   override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
+  ): ZIO[Node & EngineWorker, Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
     for {
       addressable <- worker.spawn[TS](builder)
     } yield addressable
@@ -65,7 +65,7 @@ class ClouseauNode(implicit
   override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
+  ): ZIO[Node & EngineWorker, Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
     // TODO Handle reentrant argument
     for {
       addressable <- worker.spawn[TS](builder)

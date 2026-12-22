@@ -19,7 +19,7 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
   }
   def spawn[A <: Actor](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
+  ): ZIO[Node & EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]]
   def kind: URIO[EngineWorker, String]
   def shutdown(implicit trace: Trace): UIO[Unit]                         = exchange.shutdown
   def forward(msg: MessageEnvelope)(implicit trace: Trace): UIO[Boolean] = exchange.forward(msg)
@@ -82,7 +82,7 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
 object EngineWorker {
   def spawn[A <: Actor: Tag](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[EngineWorker & Node, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  ): ZIO[EngineWorker & Node, Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
     ZIO.serviceWithZIO[EngineWorker](_.spawn(builder))
   }
   def kind[C <: ProcessContext: Tag]: URIO[EngineWorker, String] = {

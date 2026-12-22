@@ -1,7 +1,7 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Ref, Scope, UIO, ZIO}
+import zio.{Ref, Scope, RIO, UIO, ZIO}
 import zio.stream.ZStream
 import zio.Chunk
 
@@ -20,7 +20,7 @@ class Registry[K, M, E <: ForwardWithId[K, M]](private val state: Ref[State[K, E
     } yield ()
   }
 
-  def buildWith(builderFn: Int => ZIO[Any with Scope, Throwable, E]): ZIO[Any with Scope, Throwable, E] = {
+  def buildWith(builderFn: Int => RIO[Scope, E]): RIO[Scope, E] = {
     // We never decrement index so there is no way we would get duplicate ids
     // In that sense even though a combination of modify and update is not atomic
     // it shouldn't cause wrong allocations
@@ -55,7 +55,7 @@ class Registry[K, M, E <: ForwardWithId[K, M]](private val state: Ref[State[K, E
     s <- state.get
   } yield s.index
 
-  def list: ZIO[Any with Scope, Throwable, Iterable[K]] = {
+  def list: RIO[Scope, Iterable[K]] = {
     for {
       s <- state.get
     } yield s.entries.keys
@@ -132,7 +132,7 @@ class Registry[K, M, E <: ForwardWithId[K, M]](private val state: Ref[State[K, E
 object Registry {
   def emptyState[K, E]: State[K, E] = State(0, 0, Map.empty)
 
-  def make[K, M, E <: ForwardWithId[K, M]]: ZIO[Any, Nothing, Registry[K, M, E]] = {
+  def make[K, M, E <: ForwardWithId[K, M]]: UIO[Registry[K, M, E]] = {
     for {
       stateRef <- Ref.make(emptyState[K, E])
     } yield new Registry(stateRef)

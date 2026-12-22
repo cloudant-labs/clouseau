@@ -6,13 +6,13 @@ import zio._
 
 class SimpleProcess(fun: scalang.Process => Unit)(implicit adapter: scalang.Adapter)
     extends scalang.Process()(adapter) {
-  override def onInit[PContext <: core.ProcessContext](ctx: PContext): ZIO[Any, Throwable, _ <: core.ActorResult] = {
+  override def onInit[PContext <: core.ProcessContext](ctx: PContext): RIO[core.Node, core.ActorResult] = {
     ZIO.succeedBlocking {
       fun(this)
       core.ActorResult.Stop()
     }
   }
-  override def onTermination[PContext <: core.ProcessContext](reason: core.Codec.ETerm, ctx: PContext): UIO[Unit] = {
+  override def onTermination[PContext <: core.ProcessContext](reason: core.Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace(s"reason = ${reason}")
   }
 }

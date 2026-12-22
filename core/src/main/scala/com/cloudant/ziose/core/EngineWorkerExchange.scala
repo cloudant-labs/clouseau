@@ -1,7 +1,7 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{Scope, Trace, UIO, ZIO}
+import zio.{RIO, Scope, Trace, UIO, ZIO}
 
 class EngineWorkerExchange private (
   exchange: Exchange[Address, MessageEnvelope, ForwardWithId[Address, MessageEnvelope]]
@@ -33,23 +33,23 @@ class EngineWorkerExchange private (
     exchange.get(key).asInstanceOf[UIO[Option[AddressableActor[_ <: Actor, _ <: ProcessContext]]]]
   }
 
-  def buildWith(builderFn: Int => ZIO[Any with Scope, Throwable, ForwardWithId[Address, MessageEnvelope]]) = {
+  def buildWith(builderFn: Int => RIO[Scope, ForwardWithId[Address, MessageEnvelope]]) = {
     exchange.buildWith(builderFn)
   }
 
   def buildAndRegisterZIO(
-    fn: Int => ZIO[Any with Scope, Throwable, ForwardWithId[Address, MessageEnvelope]]
-  ): ZIO[Any with Scope, Throwable, ForwardWithId[Address, MessageEnvelope]] = {
+    fn: Int => RIO[Scope, ForwardWithId[Address, MessageEnvelope]]
+  ): RIO[Scope, ForwardWithId[Address, MessageEnvelope]] = {
     this
       .buildWith(address => fn(address))
-      .asInstanceOf[ZIO[Any with Scope, Throwable, ForwardWithId[Address, MessageEnvelope]]]
+      .asInstanceOf[RIO[Scope, ForwardWithId[Address, MessageEnvelope]]]
   }
 
   def add(entity: ForwardWithId[Address, MessageEnvelope]): UIO[Unit] = {
     exchange.add(entity)
   }
 
-  def remove(key: Address): ZIO[Any, Nothing, Option[ForwardWithId[Address, MessageEnvelope]]] = {
+  def remove(key: Address): UIO[Option[ForwardWithId[Address, MessageEnvelope]]] = {
     exchange.remove(key)
   }
 
@@ -59,7 +59,7 @@ class EngineWorkerExchange private (
 
   def replace(
     entity: ForwardWithId[Address, MessageEnvelope]
-  ): ZIO[Any, Nothing, Option[ForwardWithId[Address, MessageEnvelope]]] = {
+  ): UIO[Option[ForwardWithId[Address, MessageEnvelope]]] = {
     exchange.replace(entity)
   }
 

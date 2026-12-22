@@ -89,18 +89,18 @@ object Utils {
     }
   }
 
-  def clouseauNode: ZIO[EngineWorker & Node & ActorFactory & OTPNodeConfig, Throwable, ClouseauNode] = for {
+  def clouseauNode: RIO[EngineWorker & Node & ActorFactory & OTPNodeConfig, ClouseauNode] = for {
     runtime <- ZIO.runtime[EngineWorker & Node & ActorFactory]
     worker  <- ZIO.service[EngineWorker]
     metricsRegistry = ClouseauMetrics.makeRegistry
     node <- ZIO.succeed(new ClouseauNode()(runtime, worker, metricsRegistry, LogLevel.Debug))
   } yield node
 
-  def mkConfig(config: ClouseauConfiguration): ZIO[OTPNodeConfig, Throwable, Configuration] = for {
+  def mkConfig(config: ClouseauConfiguration): RIO[OTPNodeConfig, Configuration] = for {
     nodeCfg <- ZIO.service[OTPNodeConfig]
   } yield Configuration(nodeCfg, config, CapacityConfiguration())
 
-  def defaultConfig: ZIO[OTPNodeConfig, Throwable, Configuration] = mkConfig(ClouseauConfiguration())
+  def defaultConfig: RIO[OTPNodeConfig, Configuration] = mkConfig(ClouseauConfiguration())
 
   def testEnvironment(engineId: Engine.EngineId, workerId: Engine.WorkerId, nodeName: String = "test") =
     otp.Utils.testEnvironment(engineId, workerId, nodeName)

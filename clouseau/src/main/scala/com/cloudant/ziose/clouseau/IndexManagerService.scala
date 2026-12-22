@@ -29,7 +29,7 @@ import scala.collection.JavaConverters._
 import java.util.HashSet
 import com.cloudant.ziose.core.{Address, ProcessContext, Codec}
 import com.cloudant.ziose.otp.OTPProcessContext
-import zio.ZIO
+import zio.{Task, ZIO}
 
 // state of an index that is not open, either being opened or having its directory removed
 // opened indexes live in the lru; a path absent from both is idle
@@ -185,7 +185,7 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
     logger.debug(s"handleInit(capacity = ${adapter.capacity})")
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace("onTermination")
   }
 

@@ -10,7 +10,7 @@ package com.cloudant.ziose.core
  */
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{&, RIO, Scope, Trace, UIO, ZIO}
+import zio.{RIO, Scope, Trace, UIO, ZIO}
 
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -44,7 +44,7 @@ class Exchange[K, M, E <: ForwardWithId[K, M]](registry: Registry[K, M, E], val 
     Returns a registered entity based on passed `key`
    */
   def get(key: K)                                      = registry.get(key)
-  def buildWith(builderFn: Int => RIO[Any & Scope, E]) = {
+  def buildWith(builderFn: Int => RIO[Scope, E]) = {
     registry.buildWith(builderFn)
   }
   private def maybeForward(destination: Option[E], msg: M): UIO[Boolean] = destination match {
@@ -78,7 +78,7 @@ class Exchange[K, M, E <: ForwardWithId[K, M]](registry: Registry[K, M, E], val 
 
 object Exchange {
   trait WithConstructor[K, M, E <: ForwardWithId[K, M]] {
-    def buildWith(builderFn: Int => RIO[Any & Scope, E]): RIO[Any & Scope, E]
+    def buildWith(builderFn: Int => RIO[Scope, E]): RIO[Scope, E]
   }
 
   def make[K, M, E <: ForwardWithId[K, M]](keyFn: M => K): UIO[Exchange[K, M, E]] = {

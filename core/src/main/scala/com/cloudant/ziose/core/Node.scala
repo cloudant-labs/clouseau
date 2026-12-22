@@ -1,20 +1,16 @@
 package com.cloudant.ziose.core
 
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{&, Duration, FiberId, Scope, ZIO, UIO}
+import zio.{Duration, FiberId, IO, ZIO, UIO}
 import zio.Trace
 
 trait Node {
   def spawn[A <: Actor](
     builder: ActorBuilder.Sealed[A]
-  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
-  def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, _ <: Node.Error, Boolean]
-  // testing only
-  def listNames(): ZIO[Node, _ <: Node.Error, List[String]]
-  // testing only
-  def lookUpName(name: String): ZIO[Node, _ <: Node.Error, Option[Codec.EPid]]
-  def monitorRemoteNode(name: String, interval: Duration, timeout: Duration): ZIO[Node, _ <: Node.Error, Unit]
-  def makeRef(): ZIO[Any, _ <: Node.Error, Codec.ERef]
+  ): ZIO[EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]]
+  def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, Node.Error, Boolean]
+  def monitorRemoteNode(name: String, interval: Duration, timeout: Duration): ZIO[Node, Node.Error, Unit]
+  def makeRef(): IO[Node.Error, Codec.ERef]
   def shutdown(implicit trace: Trace): UIO[Unit]
 }
 
@@ -47,29 +43,5 @@ object Node {
     case class Nothing()                       extends Error
     case class Timeout(duration: Duration)     extends Error
     case class ConnectionError(err: Throwable) extends Error
-  }
-
-  def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
-    ZIO.serviceWithZIO[Node](_.spawn(builder))
-  }
-
-  def shutdown: ZIO[Node, _ <: Node.Error, Unit] = {
-    ZIO.serviceWithZIO[Node](_.shutdown)
-  }
-
-  def ping(nodeName: String, timeout: Option[Duration] = None): ZIO[Node, _ <: Node.Error, Boolean] = {
-    ZIO.serviceWithZIO[Node](_.ping(nodeName, timeout))
-  }
-
-  // testing only
-  def listNames(): ZIO[Node, _ <: Node.Error, List[String]] = {
-    ZIO.serviceWithZIO[Node](_.listNames())
-  }
-
-  // testing only
-  def lookUpName(name: String): ZIO[Node, _ <: Node.Error, Option[Codec.EPid]] = {
-    ZIO.serviceWithZIO[Node](_.lookUpName(name))
   }
 }

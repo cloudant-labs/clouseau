@@ -67,8 +67,7 @@ import com.cloudant.ziose.core.Codec
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.Node
 import zio.Cause
-import zio.ZIO
-import zio.&
+import zio.{&, Task, RIO, URIO, ZIO}
 import java.time.temporal.ChronoUnit
 import java.time.Instant
 import zio.Duration
@@ -144,7 +143,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
     logger.debug(prefix_name("Opened at update_seq %d".format(updateSeq)))
   }
 
-  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext) = {
+  override def onTermination[PContext <: ProcessContext](reason: Codec.ETerm, ctx: PContext): Task[Unit] = {
     ZIO.logTrace("onTermination") *> ZIO.succeedBlocking(exit(Codec.toScala(reason)))
   }
 
@@ -1003,8 +1002,8 @@ object IndexService {
     config: Configuration,
     path: String,
     options: AnalyzerOptions
-  )(implicit adapter: Adapter): ZIO[Node & EngineWorker, Nothing, Any] = {
-    val spawnOrError: ZIO[Node & EngineWorker, Throwable, Any] =
+  )(implicit adapter: Adapter): URIO[Node & EngineWorker, Any] = {
+    val spawnOrError: RIO[Node & EngineWorker, Any] =
       ZIO.uninterruptibleMask { restore =>
         for {
           built <- ZIO.attemptBlocking(buildArgs(config, path, options))

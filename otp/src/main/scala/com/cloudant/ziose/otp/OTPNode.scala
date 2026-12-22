@@ -14,11 +14,10 @@ import com.cloudant.ziose.core.{
   Success
 }
 import com.cloudant.ziose.macros.CheckEnv
-import com.ericsson.otp.erlang.{OtpErlangPid, OtpErlangRef, OtpMbox, OtpNode}
+import com.ericsson.otp.erlang.{OtpErlangRef, OtpMbox, OtpNode}
 import zio.stream.ZStream
-import zio.{&, Duration, IO, Promise, Queue, RIO, RLayer, Schedule, Scope, Trace, UIO, URIO, ZIO, ZLayer}
+import zio.{Duration, IO, Promise, Queue, RIO, RLayer, Schedule, Scope, Trace, UIO, URIO, ZIO, ZLayer}
 import com.cloudant.ziose.core.EngineWorker
-import zio.Fiber
 import com.cloudant.ziose.core.Metrics
 
 abstract class OTPNode extends Node {
@@ -43,16 +42,17 @@ object OTPNode {
       _       <- ZIO.logDebug("Constructing")
       factory <- ZIO.service[ActorFactory]
       ctx = OTPProcessContext.builder(Symbol(name))
-      queue <- Queue.unbounded[Envelope[Command[_], _, _]].withFinalizer(_.shutdown)
+      queue <- Queue.unbounded[Envelope[Command[_], _, _]]
       accessKey = AccessKey.create()
       service <-
         for {
           _           <- ZIO.logDebug(s"Creating OtpNode($cfg)")
           nodeProcess <- NodeProcess.make(name, cfg.cookie, queue, accessKey, cfg.ping_timeout)
-          fiber       <- nodeProcess.stream.runDrain.fork
           nodeScope   <- ZIO.scope
-          service = unsafeMake(fiber, queue, nodeProcess, nodeScope, factory, ctx)
+          service = unsafeMake(queue, nodeProcess, nodeScope, factory, ctx)
+          _ <- nodeProcess.consumeQueue.provideSomeLayer[Scope](ZLayer.succeed[Node](service)).fork
           _ <- service.acquire
+          _ <- ZIO.addFinalizer(queue.shutdown)
           _ <- ZIO.addFinalizer(service.release)
           _ <- ZIO.logDebug("Adding to the environment")
         } yield service
@@ -86,8 +86,6 @@ object OTPNode {
   case class CreateMbox(name: Option[String] = None)                      extends Command[Response.CreateMbox]
   case class MakeRef()                                                    extends Command[Response.MakeRef]
   case class Register(mbox: OtpMbox, name: String)                        extends Command[Response.Register]
-  case class ListNames()                                                  extends Command[Response.ListNames]
-  case class LookUpName(name: String)                                     extends Command[Response.LookUpName]
   // case class CloseMbox(mbox: OtpMbox, reason: Option[OtpErlangObject])    extends Command[CloseMboxResponse]
   case class StartActor[A <: Actor](actor: AddressableActor[A, _], continue: Promise[Nothing, Unit])
       extends Command[Response.StartActor]
@@ -98,13 +96,11 @@ object OTPNode {
   protected trait Response
 
   object Response {
-    case class CloseNode(result: Unit)                  extends Response
-    case class PingNode(result: Boolean)                extends Response
-    case class CreateMbox(result: OtpMbox)              extends Response
-    case class MakeRef(result: OtpErlangRef)            extends Response
-    case class Register(result: Boolean)                extends Response
-    case class ListNames(result: List[String])          extends Response
-    case class LookUpName(result: Option[OtpErlangPid]) extends Response
+    case class CloseNode(result: Unit)       extends Response
+    case class PingNode(result: Boolean)     extends Response
+    case class CreateMbox(result: OtpMbox)   extends Response
+    case class MakeRef(result: OtpErlangRef) extends Response
+    case class Register(result: Boolean)     extends Response
     // case class CloseMbox(result: Unit)                  extends Response
     case class StartActor(result: Codec.EPid) extends Response
     case class StopActor(result: Unit)        extends Response
@@ -117,16 +113,17 @@ object OTPNode {
     accessKey: AccessKey,
     private val pingTimeout: Duration
   ) {
-    def release(): Unit                       = close()
-    def createMbox(name: String): OtpMbox     = node.createMbox(name)
-    def close(): Unit                         = node.close()
-    def stream: ZStream[Scope, Nothing, Unit] = ZStream.fromQueueWithShutdown(queue).mapZIO(loop)
+    def release(): Unit                   = close()
+    def createMbox(name: String): OtpMbox = node.createMbox(name)
+    def close(): Unit                     = node.close()
+
+    val consumeQueue: URIO[Node, Unit] = ZStream.fromQueue(queue).runForeach(loop)
 
     def pingRemoteNode(name: String, timeout: Duration): UIO[Boolean] = {
       ZIO.succeedBlocking(node.ping(name, timeout.toMillis))
     }
 
-    def loop(event: Envelope[Command[_], _, _]): URIO[Scope, Unit] = for {
+    def loop(event: Envelope[Command[_], _, _]): URIO[Node, Unit] = for {
       _ <- event.command match {
         case StartActor(actor: AddressableActor[_, _], continue) =>
           for {
@@ -141,7 +138,7 @@ object OTPNode {
       }
     } yield ()
 
-    def handleCommand(command: Command[_]): Result[_ <: Node.Error, Response] = {
+    def handleCommand(command: Command[_]): Result[Node.Error, Response] = {
       command match {
         case cmd @ CloseNode() =>
           node.close()
@@ -158,12 +155,6 @@ object OTPNode {
           }
         case MakeRef()                             => Success(Response.MakeRef(node.createRef()))
         case Register(mbox: OtpMbox, name: String) => Success(Response.Register(node.registerName(name, mbox)))
-        case ListNames()                           => Success(Response.ListNames(node.getNames.toList))
-        case LookUpName(name: String)              =>
-          node.whereis(name) match {
-            case null => Success(Response.LookUpName(None))
-            case pid  => Success(Response.LookUpName(Some(pid)))
-          }
       }
     }
 
@@ -193,7 +184,6 @@ object OTPNode {
   }
 
   private def unsafeMake[C <: ProcessContext](
-    fiber: Fiber.Runtime[_, _],
     queue: Queue[Envelope[Command[_], _, _]],
     process: NodeProcess,
     nodeScope: Scope,
@@ -201,9 +191,9 @@ object OTPNode {
     ctx: OTPProcessContext.Seeded
   ): OTPNode = {
     new OTPNode {
-      def call[E <: Node.Error, R <: Response](
+      def call[R <: Response](
         command: Command[R]
-      )(implicit trace: Trace): IO[_ <: Node.Error, R] = {
+      )(implicit trace: Trace): IO[Node.Error, R] = {
         for {
           envelope <- Envelope[Command[R], Node.Error, R](command)
           _        <- queue.offer(envelope)
@@ -217,30 +207,28 @@ object OTPNode {
       def acquire: UIO[Unit] = ZIO.logDebug(s"Acquired")
       def release: UIO[Unit] = ZIO.logDebug(s"Released")
 
-      override def shutdown(implicit trace: Trace): UIO[Unit] = {
-        fiber.interrupt.unit
-      }
+      override def shutdown(implicit trace: Trace): UIO[Unit] = ZIO.unit
 
-      override def ping(nodeName: String, timeout: Option[Duration] = None): IO[_ <: Node.Error, Boolean] = {
+      override def ping(nodeName: String, timeout: Option[Duration] = None): IO[Node.Error, Boolean] = {
         for {
           response <- call(PingNode(nodeName, timeout)).map(v => v.result)
         } yield response
       }
 
-      private def createMbox(name: Option[String] = None): IO[_ <: Node.Error, OtpMbox] = {
+      private def createMbox(name: Option[String] = None): IO[Node.Error, OtpMbox] = {
         for {
           response <- call(CreateMbox(name)).map(v => v.result)
         } yield response
       }
 
-      override def makeRef(): ZIO[Any, _ <: Node.Error, Codec.ERef] = {
+      override def makeRef(): IO[Node.Error, Codec.ERef] = {
         for {
           ref <- call(MakeRef()).map(v => v.result)
         } yield Codec.ERef(ref)
       }
 
       // this is problematic since our context is generic ProcessContext
-      // def register(actor: Actor, name: String): ZIO[Any, Node.Error, Boolean] = {
+      // def register(actor: Actor, name: String): IO[Node.Error, Boolean] = {
       //   val mbox = actor
       //               .context     // OTPProcessContext
       //               .mailbox // OTPMailbox
@@ -249,20 +237,6 @@ object OTPNode {
       //     response <- call(Register(mbox, name)).map(v => v.result)
       //   } yield response
       // }
-
-      // testing only
-      def listNames(): ZIO[Node, _ <: Node.Error, List[String]] = {
-        for {
-          response <- call(ListNames()).map(v => v.result)
-        } yield response
-      }
-
-      // testing only
-      def lookUpName(name: String): ZIO[Node, _ <: Node.Error, Option[Codec.EPid]] = {
-        for {
-          response <- call(LookUpName(name)).map(v => Some(Codec.fromErlang(v.result).asInstanceOf[Codec.EPid]))
-        } yield response
-      }
 
       // TODO prevent attempts to run multiple monitors for the same node
       def monitorRemoteNode(name: String, timeout: Duration, interval: Duration): UIO[Unit] = {
@@ -275,7 +249,7 @@ object OTPNode {
 
       private def startActor[A <: Actor](
         actor: AddressableActor[A, _ <: ProcessContext]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[_, _]] = for {
+      ): IO[Node.Error, AddressableActor[_, _]] = for {
         continue <- Promise.make[Nothing, Unit]
         _        <- call(StartActor(actor, continue))
         _        <- continue.await
@@ -289,7 +263,7 @@ object OTPNode {
        */
       def spawn[A <: Actor](
         builder: ActorBuilder.Sealed[A]
-      ): ZIO[Scope & Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+      ): ZIO[EngineWorker, Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
         val meterRegistry = Metrics.simpleRegistry
         for {
           mbox       <- createMbox(builder.name)

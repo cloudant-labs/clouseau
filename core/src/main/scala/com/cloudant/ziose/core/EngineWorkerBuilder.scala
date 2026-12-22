@@ -4,5 +4,5 @@ import zio._
 
 trait EngineWorkerBuilder[W <: EngineWorker] {
   type Type = W
-  def build(engineId: Int, workerId: Int): ZIO[Any with Scope, Throwable, W]
+  def build(engineId: Int, workerId: Int): RIO[Scope, W]
 }
