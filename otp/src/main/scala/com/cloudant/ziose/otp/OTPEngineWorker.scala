@@ -3,15 +3,11 @@ package com.cloudant.ziose.otp
 import com.cloudant.ziose.core.Engine
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.ActorBuilder
-import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.EngineWorkerExchange
-import com.cloudant.ziose.core.MessageEnvelope
 import com.cloudant.ziose.core.AddressableActor
-import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.macros.CheckEnv
-import zio.{&, Queue, UIO, ZIO, ZLayer}
-import com.cloudant.ziose.core.Exponent
+import zio.{&, UIO, ZIO, ZLayer}
 
 final class OTPEngineWorker private (
   val engineId: Engine.EngineId,
@@ -26,15 +22,12 @@ final class OTPEngineWorker private (
     ZIO.logDebug(s"Acquired ${nodeName.name}")
   }
   def release: UIO[Unit] = exchange.shutdown
-  def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
+  def spawn(builder: ActorBuilder.Sealed): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor] = {
     // TODO call .withEngineId and .withWorkerId here???
     for {
       addressable <- ZIO.scoped(node.spawn(builder))
     } yield addressable
   }
-  def kind = ZIO.succeed("OTP")
 
   @CheckEnv(System.getProperty("env"))
   def toStringMacro: List[String] = List(
@@ -48,12 +41,6 @@ final class OTPEngineWorker private (
 }
 
 object OTPEngineWorker {
-  private def createQueue(capacity: Option[Exponent]) = {
-    capacity match {
-      case Some(size) => Queue.bounded[MessageEnvelope](size.toInt)
-      case None       => Queue.unbounded[MessageEnvelope]
-    }
-  }
   def live(
     engineId: Engine.EngineId,
     workerId: Engine.WorkerId,

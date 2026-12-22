@@ -9,7 +9,6 @@ import com.ericsson.otp.erlang.OtpMbox
 import com.cloudant.ziose.core.ProcessContext
 import com.cloudant.ziose.core.Engine
 import com.cloudant.ziose.core.ActorBuilder
-import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.Codec
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.PID
@@ -19,7 +18,6 @@ import com.cloudant.ziose.core.Metrics
 
 import com.cloudant.ziose.core.Node
 import com.cloudant.ziose.core.ActorResult
-import scala.collection.mutable.ListBuffer
 import com.cloudant.ziose.core.Name
 
 class OTPProcessContext private (
@@ -46,11 +44,9 @@ class OTPProcessContext private (
   def getTags                   = tags
   def setTag(tag: String): Unit = tags = tag :: tags
 
-  def status(): UIO[Map[Symbol, Fiber.Status]] = for {
-    ids <- ZIO.foldLeft(fibers)(new ListBuffer[(Symbol, Fiber.Status)]()) { case (state, (id, fiber)) =>
-      fiber.status.flatMap(status => ZIO.succeed(state.addOne(id, status)))
-    }
-  } yield ids.toMap
+  def status(): UIO[Map[Symbol, Fiber.Status]] = ZIO.foreachPar(fibers) { case (id, fiber) =>
+    fiber.status.map((id, _))
+  }
 
   def getMeters()             = meterRegistry.getMeters()
   def findMeter(name: String) = meterRegistry.findMeter(name)
@@ -380,7 +376,7 @@ object OTPProcessContext {
     def withNodeName(nodeName: Symbol): Builder[S with State.NodeName] = {
       this.copy(nodeName = Some(nodeName))
     }
-    def withBuilder[A <: Actor](builder: ActorBuilder.Sealed[A]): Builder[S with State.Builder] = {
+    def withBuilder(builder: ActorBuilder.Sealed): Builder[S with State.Builder] = {
       if (builder.capacity.nonEmpty) {
         this.copy(capacity = builder.capacity, name = builder.name)
       } else {

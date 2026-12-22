@@ -76,43 +76,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  * An OTPMailbox is created out of OTPProcessContextBuilder
  * which holds arguments needed to construct an OTPMailbox.
  *
- * Here is a relevant logic from OTPNode:
- * ```scala
- * for {
- *   scope <- ZIO.scope
- *   _ <- actor.start(scope)
- *   _ <- actor.stream.runForeachWhile { ... }.forkScoped
- *   _ <- event.succeed(Response.StartActor(actor.self.pid))
- * } yield ()
- *
- * private def startActor[A <: Actor](actor: AddressableActor[A, _ <: ProcessContext]): ZIO[Node with Scope, _ <: Node.Error, AddressableActor[_, _]] = for {
- *   _ <- call(StartActor(actor))
- * } yield actor
- *
- * def spawn[A <: Actor](builder: ActorBuilder.Sealed[A]): ZIO[Node with Scope, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] =
- *       for {
- *         mbox <- createMbox(builder.name)
- *         context <- ctx
- *           .withOtpMbox(mbox)
- *           .withBuilder(builder)
- *           .build()
- *         addressable  <- f.create[A, OTPProcessContext](builder, context).mapError(e => Error.Constructor(e)).foldZIO(
- *           e => ZIO.fail(e),
- *           actor => startActor[A](actor)
- *         )
- *       } yield addressable.asInstanceOf[AddressableActor[A, C]]
- *   }
- * ```
- *
- * The OTPActorFactory does the following on `create`
- *
- * ```scala
- * def create[A <: Actor, C <: ProcessContext](builder: ActorBuilder.Sealed[A], ctx: C): ZIO[Any, Node.Error, AddressableActor[A, _ <: ProcessContext]] =
- *   for {
- *     _ <- ZIO.logDebug(s"Creating new actor (${builder.name})")
- *   } yield builder.toActor(ctx)
- * ```
- *
  * The roles of components involved in creation of a mailbox
  * - ActorBuilder - configures properties of the actor such as
  *   - capacity of a mailbox

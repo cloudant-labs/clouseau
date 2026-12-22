@@ -1,12 +1,11 @@
 package com.cloudant.ziose.core
 
-import zio.{&, Tag, Trace, UIO, URIO, ZIO}
+import zio.{&, Trace, UIO, ZIO}
 
 sealed trait EngineWorkerError            extends Exception
 case class NameAlreadyInUse(name: String) extends EngineWorkerError
 
 trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with ZioSupport {
-  type Context <: ProcessContext
   val id: Engine.WorkerId
   val nodeName: Symbol
   val engineId: Engine.EngineId
@@ -17,36 +16,33 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
   def unregister(addr: Address): UIO[Option[ForwardWithId[Address, MessageEnvelope]]] = {
     exchange.remove(addr)
   }
-  def spawn[A <: Actor](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]]
-  def kind: URIO[EngineWorker, String]
+  def spawn(builder: ActorBuilder.Sealed): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor]
   def shutdown(implicit trace: Trace): UIO[Unit]                         = exchange.shutdown
   def forward(msg: MessageEnvelope)(implicit trace: Trace): UIO[Boolean] = exchange.forward(msg)
 
-  def processInfoZIO[A <: Actor](addr: Address): UIO[Option[ProcessInfo]] = {
+  def processInfoZIO(addr: Address): UIO[Option[ProcessInfo]] = {
     exchange.info(addr)
   }
 
-  def processInfo[A <: Actor](addr: Address): Option[ProcessInfo] = {
+  def processInfo(addr: Address): Option[ProcessInfo] = {
     processInfoZIO(addr).unsafeRunAndGet
   }
 
-  def actorMetersZIO[A <: Actor](addr: Address): UIO[Option[List[ActorMeterInfo]]] = {
+  def actorMetersZIO(addr: Address): UIO[Option[List[ActorMeterInfo]]] = {
     exchange.actorMeters(addr)
   }
 
-  def actorMeters[A <: Actor](addr: Address): Option[List[ActorMeterInfo]] = {
+  def actorMeters(addr: Address): Option[List[ActorMeterInfo]] = {
     actorMetersZIO(addr).unsafeRunAndGet
   }
 
-  def processInfoTopKZIO[A <: Actor](
+  def processInfoTopKZIO(
     valueFun: ProcessInfo => Int
   ): UIO[List[ProcessInfo]] = {
     var acc = TopK[ProcessInfo, Long](10)
     exchange.foreachZIO(it => {
       // we know our exchange holds AddressableActor instances
-      val actor = it.asInstanceOf[AddressableActor[A, _ <: ProcessContext]]
+      val actor = it.asInstanceOf[AddressableActor]
       for {
         info <- ProcessInfo.fromOption(actor)
         _ = info.foreach(i => acc.add(i, valueFun(i)))
@@ -58,13 +54,13 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
     processInfoTopKZIO(valueFun).unsafeRunAndGet
   }
 
-  def actorMeterInfoTopKZIO[A <: Actor](
+  def actorMeterInfoTopKZIO(
     query: ActorMeterInfo.Query[Double]
   ): UIO[List[ActorMeterInfo]] = {
     var acc = TopK[ActorMeterInfo, Double](10)
     exchange.foreachZIO(it => {
       // we know our exchange holds AddressableActor instances
-      val actor  = it.asInstanceOf[AddressableActor[A, _ <: ProcessContext]]
+      val actor  = it.asInstanceOf[AddressableActor]
       val search = query.select(actor)
       val value  = query.run(search)
       for {
@@ -76,16 +72,5 @@ trait EngineWorker extends ForwardWithId[Engine.WorkerId, MessageEnvelope] with 
 
   def actorMeterInfoTopK(query: ActorMeterInfo.Query[Double]): List[ActorMeterInfo] = {
     actorMeterInfoTopKZIO(query).unsafeRunAndGet
-  }
-}
-
-object EngineWorker {
-  def spawn[A <: Actor: Tag](
-    builder: ActorBuilder.Sealed[A]
-  ): ZIO[EngineWorker & Node, _ <: Node.Error, AddressableActor[A, _ <: ProcessContext]] = {
-    ZIO.serviceWithZIO[EngineWorker](_.spawn(builder))
-  }
-  def kind[C <: ProcessContext: Tag]: URIO[EngineWorker, String] = {
-    ZIO.serviceWithZIO[EngineWorker](_.kind)
   }
 }
