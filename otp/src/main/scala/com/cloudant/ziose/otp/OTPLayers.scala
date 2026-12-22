@@ -2,31 +2,31 @@ package com.cloudant.ziose.otp
 
 import zio.{&, TaskLayer}
 
-import com.cloudant.ziose.core.{Engine, EngineWorker, Node, ActorFactory}
+import com.cloudant.ziose.core.{EngineWorker, Node, ActorFactory}
 
 // TODO: I couldn't make it to work, so maybe we need to remove it.
 
 object OTPLayers {
   def liveEngineWorker(
-    engineId: Engine.EngineId,
-    workerId: Engine.WorkerId,
+    engineId: Int,
+    workerId: Int,
     cfg: OTPNodeConfig
   ) = {
     val name = s"${cfg.name}${engineId}.${workerId}@${cfg.domain}"
     OTPEngineWorker.live(engineId, workerId, name, cfg)
   }
-  def liveActorFactory(engineId: Engine.EngineId, workerId: Engine.WorkerId, cfg: OTPNodeConfig) = {
+  def liveActorFactory(engineId: Int, workerId: Int, cfg: OTPNodeConfig) = {
     val name = s"${cfg.name}${engineId}.${workerId}@${cfg.domain}"
     OTPActorFactory.live(name, cfg)
   }
-  def liveNode(engineId: Engine.EngineId, workerId: Engine.WorkerId, cfg: OTPNodeConfig) = {
+  def liveNode(engineId: Int, workerId: Int, cfg: OTPNodeConfig) = {
     val name = s"${cfg.name}${engineId}.${workerId}@${cfg.domain}"
     OTPNode.live(name, engineId, workerId, cfg)
   }
 
   def nodeLayers(
-    engineId: Engine.EngineId,
-    workerId: Engine.WorkerId,
+    engineId: Int,
+    workerId: Int,
     nodeCfg: OTPNodeConfig
   ): TaskLayer[EngineWorker & Node & ActorFactory] = {
     val name    = s"${nodeCfg.name}@${nodeCfg.domain}"

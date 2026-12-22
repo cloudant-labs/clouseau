@@ -7,7 +7,6 @@ import zio._
 
 import com.ericsson.otp.erlang.OtpMbox
 import com.cloudant.ziose.core.ProcessContext
-import com.cloudant.ziose.core.Engine
 import com.cloudant.ziose.core.ActorBuilder
 import com.cloudant.ziose.core.Actor
 import com.cloudant.ziose.core.Codec
@@ -35,8 +34,8 @@ class OTPProcessContext private (
   }
 
   val id                                               = mailbox.id
-  val engineId: Engine.EngineId                        = worker.engineId
-  val workerId: Engine.WorkerId                        = worker.id
+  val engineId: Int                                    = worker.engineId
+  val workerId: Int                                    = worker.id
   val nodeName: Symbol                                 = worker.nodeName
   private var fibers: Map[Symbol, Fiber.Runtime[_, _]] = Map()
   val self                                             = PID(new Codec.EPid(mbox.self), worker.id, worker.nodeName)
@@ -397,7 +396,7 @@ object OTPProcessContext {
       // it is safe to use .get since we require State.Ready
       this.otpMbox.get
     }
-    def getWorkerId()(implicit ev: S =:= State.Seeded with State.Ready): Engine.WorkerId = {
+    def getWorkerId()(implicit ev: S =:= State.Seeded with State.Ready): Int = {
       // it is safe to use .get since we require State.Seeded
       this.worker.get.id
     }

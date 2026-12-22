@@ -6,7 +6,6 @@ import com.cloudant.ziose.core.{
   ActorFactory,
   AddressableActor,
   Codec,
-  Engine,
   Failure,
   Node,
   ProcessContext,
@@ -34,8 +33,8 @@ object OTPNode {
 
   def live(
     name: String,
-    engineId: Engine.EngineId,
-    workerId: Engine.WorkerId,
+    engineId: Int,
+    workerId: Int,
     cfg: OTPNodeConfig
   ): RLayer[ActorFactory, Node] = ZLayer.scoped {
     // TODO: Add name format validation (for example '.' is not allowed)

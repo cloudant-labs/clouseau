@@ -1,6 +1,5 @@
 package com.cloudant.ziose.otp
 
-import com.cloudant.ziose.core.Engine
 import com.cloudant.ziose.core.EngineWorker
 import com.cloudant.ziose.core.ActorBuilder
 import com.cloudant.ziose.core.Actor
@@ -14,8 +13,8 @@ import zio.{&, Queue, UIO, ZIO, ZLayer}
 import com.cloudant.ziose.core.Exponent
 
 final class OTPEngineWorker private (
-  val engineId: Engine.EngineId,
-  workerId: Engine.WorkerId,
+  val engineId: Int,
+  workerId: Int,
   val nodeName: Symbol,
   node: Node,
   val exchange: EngineWorkerExchange
@@ -55,8 +54,8 @@ object OTPEngineWorker {
     }
   }
   def live(
-    engineId: Engine.EngineId,
-    workerId: Engine.WorkerId,
+    engineId: Int,
+    workerId: Int,
     name: String,
     cfg: OTPNodeConfig
   ): ZLayer[Node, Throwable, EngineWorker] = ZLayer.scoped {
