@@ -375,9 +375,7 @@ class DestSend(to: (Symbol, Symbol), from: Pid, proc: Process) {
   )
 }
 
-class Service[A <: Product](ctx: ServiceContext[A])(implicit adapter: Adapter)
-    extends Process()(adapter)
-    with ZioSupport {
+class Service(implicit adapter: Adapter) extends Process()(adapter) with ZioSupport {
   def metricsRegistry = adapter.node.metricsRegistry
 
   val metrics              = MetricsGroup(getClass, metricsRegistry)
@@ -542,7 +540,6 @@ class Service[A <: Product](ctx: ServiceContext[A])(implicit adapter: Adapter)
   @CheckEnv(System.getProperty("env"))
   def toStringMacro: List[String] = List(
     s"${getClass.getSimpleName}",
-    s"ctx=$ctx",
     s"adapter=$adapter",
     s"metricsRegistry=$metricsRegistry",
     s"metrics=$metrics"
