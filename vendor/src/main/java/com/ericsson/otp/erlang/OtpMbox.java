@@ -676,11 +676,11 @@ public class OtpMbox {
                 if (node.equals(home.node())) {
                     home.deliver(new OtpMsg(OtpMsg.demonitorTag, self, to, ref));
                 } else {
-                    final OtpCookedConnection conn = home.getConnection(node);
-                    if (conn == null) {
-                        return;
+                    // Don't dial: a lost connection took the monitor with it.
+                    final OtpCookedConnection conn = home.findConnection(node);
+                    if (conn != null) {
+                        conn.demonitor(self, to, ref);
                     }
-                    conn.demonitor(self, to, ref);
                 }
             } else
             if (dest instanceof OtpErlangAtom) {
@@ -688,11 +688,10 @@ public class OtpMbox {
                 if (node.equals(home.node())) {
                     home.deliver(new OtpMsg(OtpMsg.demonitorTag, self, toName.atomValue(), ref));
                 } else {
-                    final OtpCookedConnection conn = home.getConnection(node);
-                    if (conn == null) {
-                        return;
+                    final OtpCookedConnection conn = home.findConnection(node);
+                    if (conn != null) {
+                        conn.demonitorNamed(self, toName.atomValue(), ref);
                     }
-                    conn.demonitorNamed(self, toName.atomValue(), ref);
                 }
             }
             monitors.remove(ref);
@@ -862,11 +861,27 @@ public class OtpMbox {
         }
     }
 
+    /*
+     * Remove the connection's entry for the link to remote. conn is null when
+     * remote is on this node, or when the connection is already gone and took
+     * its table with it.
+     */
+    private void dropConnectionLink(final OtpCookedConnection conn,
+                                    final OtpErlangPid remote) {
+        if (conn != null)
+            conn.node_link(self, remote, false);
+    }
+
     private synchronized void handle_link_operation(final OtpMsg m) {
         final OtpErlangPid remote = m.getSenderPid();
         final String node = remote.node();
         final boolean is_local = node.equals(home.node());
-        final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
+        // Never dial here. A remote link message arrives over a connection that
+        // is still registered. A failed connection clears its link table before
+        // it sends the 'noconnection' exits, so there is nothing left to update
+        // for those, whether or not it has been unregistered yet (it hasn't if
+        // it was a send that failed).
+        final OtpCookedConnection conn = is_local ? null : home.findConnection(node);
 
         switch (m.type()) {
         case OtpMsg.linkTag:
@@ -903,11 +918,14 @@ public class OtpMbox {
         }
 
         case AbstractConnection.unlinkIdAckTag:
-            links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId());
+            if (links.removeUnlinkingLink(self, m.getSenderPid(), m.getUnlinkId())) {
+                dropConnectionLink(conn, remote);
+            }
             break;
 
         case OtpMsg.exitTag:
             if (links.removeActiveLink(self, m.getSenderPid())) {
+                dropConnectionLink(conn, remote);
                 queue.put(m);
                 notify_listeners();
             }
@@ -919,21 +937,25 @@ public class OtpMbox {
         final OtpErlangPid remote = m.getSenderPid();
         final String node = remote.node();
         final boolean is_local = node.equals(home.node());
-        final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
 
         switch (m.type()) {
-            case OtpMsg.monitorTag:
+            case OtpMsg.monitorTag: {
+                final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
                 monitoredBy.put(m.ref, m.from);
                 if (conn != null) {
                     conn.add_monitor(self, m.from, m.ref);
                 }
                 break;
-            case OtpMsg.demonitorTag:
+            }
+            case OtpMsg.demonitorTag: {
+                // Don't dial a dead peer just to remove a monitor.
+                final OtpCookedConnection conn = is_local ? null : home.findConnection(node);
                 monitoredBy.remove(m.ref);
                 if (conn != null) {
                     conn.remove_monitor(m.ref);
                 }
                 break;
+            }
         }
     }
 
@@ -945,14 +967,16 @@ public class OtpMbox {
             final int len = l.length;
 
             for (int i = 0; i < len; i++) {
+                // Remove the connection entry for every link, including ones with an
+                // unlink in flight. unlink() only marks the link; the entry goes when
+                // the ack arrives, and closing this mailbox means it never will.
+                // The exit signal below is only for links that are not unlinking.
+                final OtpErlangPid remote = l[i].remote();
+                final String node = remote.node();
+                final OtpCookedConnection conn = node.equals(home.node())
+                    ? null : home.findConnection(node);
+                dropConnectionLink(conn, remote);
                 if (l[i].getUnlinking() == 0) {
-                    OtpErlangPid remote = l[i].remote();
-                    final String node = remote.node();
-                    if (!node.equals(home.node())) {
-                        final OtpCookedConnection conn = home.getConnection(node);
-                        if (conn != null)
-                            conn.node_link(self, remote, false);
-                    }
                     exit(1, remote, reason);
                 }
             }
@@ -986,7 +1010,8 @@ public class OtpMbox {
     private void sendMonitorExit(final OtpErlangRef ref, final OtpErlangPid pid, final OtpErlangObject reason) {
         final String node = pid.node();
         final boolean is_local = node.equals(home.node());
-        final OtpCookedConnection conn = is_local ? null : home.getConnection(node);
+        // Don't dial: a peer we lost has already had 'noconnection' for this.
+        final OtpCookedConnection conn = is_local ? null : home.findConnection(node);
 
         if (!is_local) {
             if (conn != null) {
