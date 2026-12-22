@@ -149,7 +149,7 @@ class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: 
   }
 
   val logger = LoggerFactory.getLogger("clouseau.main")
-  val rootDir = new File(ctx.args.clouseau.dir)
+  val rootDir = new File(ctx.args.clouseau.dir).getAbsoluteFile
   val openTimer = metrics.timer("opens")
   val trackIndexATimes = ctx.args.clouseau.track_index_atimes
   val lru = new LRU(trackIndexAccesses = trackIndexATimes)
