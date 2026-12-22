@@ -7,6 +7,10 @@ import org.junit.runner.RunWith
 import zio._
 import zio.test.junit.{JUnitRunnableSpec, ZTestJUnitRunner}
 
+import org.apache.lucene.document.Document
+import org.apache.lucene.index.{IndexWriter, IndexWriterConfig}
+import org.apache.lucene.store.NIOFSDirectory
+
 import java.io.File
 
 import com.cloudant.ziose.core._
@@ -215,6 +219,46 @@ class IndexManagerServiceSpec extends JUnitRunnableSpec {
           openPid.isDefined,
           delReply.isDefined,
           adapter.toScala(delReply.get) == 'ok
+        )
+      ),
+      test("snapshot closed index with relative clouseau.dir")(
+        for {
+          manager <- startIndexManager
+          sigPath     = "potato.1234567890/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          sigDir      = new File(indexDir, sigPath)
+          _           = sigDir.mkdirs()
+          _           = new File(sigDir, "segments_1").createNewFile()
+          snapshotDir = new File(indexDir, "potato." + java.lang.System.currentTimeMillis())
+          result <- callIndexManager(manager, ('create_snapshot, sigPath, snapshotDir.getAbsolutePath))
+          _      <- stopIndexManager(manager)
+        } yield assertTrue(
+          result.isDefined,
+          adapter.toScala(result.get) == 'ok,
+          new File(snapshotDir, "segments_1").isFile
+        )
+      ),
+      test("snapshot open index with relative clouseau.dir")(
+        for {
+          peer    <- startPeer("peer_snapshot")
+          manager <- startIndexManager
+          path     = "banana." + java.lang.System.currentTimeMillis()
+          analyzer = SupportedAnalyzers.createAnalyzer(analyzerOptions).get
+          writer   = new IndexWriter(
+            new NIOFSDirectory(new File(indexDir, path)),
+            new IndexWriterConfig(IndexService.version, analyzer)
+          )
+          _ = writer.addDocument(new Document())
+          _ = writer.close()
+          pid <- openIndex(manager, peer, path, analyzerOptions)
+          snapshotDir = new File(indexDir, path + ".snapshot")
+          result <- callIndexManager(manager, ('create_snapshot, path, snapshotDir.getAbsolutePath))
+          _      <- stopActor(peer)
+          _      <- stopIndexManager(manager)
+        } yield assertTrue(
+          pid.isDefined,
+          result.isDefined,
+          adapter.toScala(result.get) == 'ok,
+          snapshotDir.list.sorted.sameElements(Array("_0.cfe", "_0.cfs", "_0.si", "segments_1"))
         )
       ),
       test("return error when we snapshot a missing index dir")(
