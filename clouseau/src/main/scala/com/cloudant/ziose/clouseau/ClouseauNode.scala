@@ -38,35 +38,9 @@ class ClouseauNode(implicit
     }
   }
 
-  override def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
-    reentrant: Boolean
-  )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = {
-    // TODO Handle reentrant argument
-    val result = spawnServiceZIO[TS, A](builder, reentrant).unsafeRunWith(runtime) // TODO: kill the caller
-    result match {
-      case Failure(cause) if cause.isFailure     => core.Failure(cause.failureOption.get)
-      case Failure(cause) if cause.isDie         => core.Failure(Node.Error.Unknown(cause.dieOption.get))
-      case Failure(cause) if cause.isInterrupted => core.Failure(Node.Error.Interrupt(cause.interruptOption.get))
-      case Failure(cause: Node.Error)            => core.Failure(cause)
-      case Failure(cause)                        => core.Failure(Node.Error.Unknown(new Throwable(cause.prettyPrint)))
-      case Success(actor) => core.Success(actor.asInstanceOf[AddressableActor[TS, ProcessContext]])
-    }
-  }
-
   override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
   ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
-    for {
-      addressable <- worker.spawn[TS](builder)
-    } yield addressable
-  }
-
-  override def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
-    builder: ActorBuilder.Sealed[TS],
-    reentrant: Boolean
-  ): ZIO[Node & EngineWorker, _ <: Node.Error, AddressableActor[TS, _ <: ProcessContext]] = {
-    // TODO Handle reentrant argument
     for {
       addressable <- worker.spawn[TS](builder)
     } yield addressable
