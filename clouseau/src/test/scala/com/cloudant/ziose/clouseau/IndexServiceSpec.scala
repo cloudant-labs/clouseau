@@ -232,7 +232,7 @@ class IndexServiceSpec extends JUnitRunnableSpec {
     )
   }
 
-  def startIndex(config: ClouseauConfiguration, options: AnalyzerOptions) = {
+  def startIndex(config: ClouseauConfiguration, options: AnalyzerOptions, dir: File = indexDir) = {
     for {
       node   <- Utils.clouseauNode
       cfg    <- Utils.mkConfig(config)
@@ -240,11 +240,11 @@ class IndexServiceSpec extends JUnitRunnableSpec {
       val analyzer     = SupportedAnalyzers.createAnalyzer(options).get
       val queryParser  = new ClouseauQueryParser(IndexService.version, "default", analyzer)
       val lockFactory  = new NativeFSLockFactory()
-      val directory    = new NIOFSDirectory(indexDir, lockFactory)
+      val directory    = new NIOFSDirectory(dir, lockFactory)
       val writerConfig = new IndexWriterConfig(IndexService.version, analyzer)
       _ <- ZIO.succeed(writerConfig.setIndexDeletionPolicy(new ExternalSnapshotDeletionPolicy(directory)))
       val writer   = new IndexWriter(directory, writerConfig)
-      val indexCfg = IndexServiceArgs(cfg, indexDir.getPath, queryParser, writer)
+      val indexCfg = IndexServiceArgs(cfg, dir.getPath, queryParser, writer)
       val ctx      = new ServiceContext[IndexServiceArgs] { val args = indexCfg }
       service <- node.spawnServiceZIO[IndexService, IndexServiceArgs](IndexServiceBuilder.make(node, ctx))
     } yield service
@@ -407,6 +407,118 @@ class IndexServiceSpec extends JUnitRunnableSpec {
     )
   }
 
+  // The tests above share indexDir and leave their documents in it. The batch tests count documents
+  // by id, so each one gets an index of its own.
+  def freshIndexDir = ZIO.succeed {
+    val dir = new File(indexRootDir, "batch-" + java.util.UUID.randomUUID)
+    dir.mkdirs()
+    dir
+  }
+
+  // The operations in a batch are applied in order, so a later delete or update of the same id wins.
+  // Sending the same batch again, as dreyfus does when it replays from the last committed sequence,
+  // must leave the index as it was.
+  def batchApplied(ops: List[Any], expectedIds: List[String], times: Int = 1) = {
+    val ids = List("a", "b", "c")
+    for {
+      dir    <- freshIndexDir
+      index  <- startIndex(defaultConfig, standardAnalyzer, dir)
+      result <- callIndex(index, ('update_batch, ops, 1)).repeatN(times - 1)
+      counts <- ZIO.foreach(ids)(id => totalHits(index, s"_id:$id"))
+      _      <- stopIndex(index)
+    } yield assertTrue(
+      result.isDefined,
+      adapter.toScala(result.get) == 'ok,
+      ids.zip(counts).collect { case (id, 1) => id } == expectedIds
+    )
+  }
+
+  def totalHits(index: AddressableActor[_, _], q: String) = {
+    query(index, q).map(hit =>
+      hit.map(adapter.toScala) match {
+        case Some(('ok, List(_, ('total_hits, n: Number), _))) => n.intValue
+        case other                                             => -1
+      }
+    )
+  }
+
+  def pendingSeq(index: AddressableActor[_, _]) = {
+    callIndex(index, 'info).map(info =>
+      info.map(adapter.toScala) match {
+        case Some(('ok, fields: List[_])) =>
+          fields.collectFirst { case ('pending_seq, n: Number) => n.longValue }.getOrElse(-1L)
+        case _ => -1L
+      }
+    )
+  }
+
+  // The sequence in a batch only moves the pending sequence forward, and a rejected batch leaves it alone.
+  def batchSeq = {
+    val op = ('update, "a", List(("f", "x", List())))
+    for {
+      dir     <- freshIndexDir
+      index   <- startIndex(defaultConfig, standardAnalyzer, dir)
+      _       <- callIndex(index, ('update_batch, List(op), 5))
+      applied <- pendingSeq(index)
+      _       <- callIndex(index, ('update_batch, List(op), 3))
+      lower   <- pendingSeq(index)
+      _       <- callIndex(index, ('update_batch, List(op, ('commit, 1)), 9))
+      invalid <- pendingSeq(index)
+      _       <- stopIndex(index)
+    } yield assertTrue(applied == 5L, lower == 5L, invalid == 5L)
+  }
+
+  // A call the index cannot parse gets an error, applies nothing and the index carries on
+  def unsupportedCall(msg: Any) = {
+    for {
+      dir    <- freshIndexDir
+      index  <- startIndex(defaultConfig, standardAnalyzer, dir)
+      result <- callIndex(index, msg)
+      _      <- assertAlive(index.id)
+      hitsA  <- totalHits(index, "_id:a")
+      after  <- update(index, "a")
+      _      <- stopIndex(index)
+    } yield assertTrue(
+      result.isDefined,
+      adapter.toScala(result.get) == ('error, 'unsupported_call),
+      hitsA == 0,
+      adapter.toScala(after.get) == 'ok
+    )
+  }
+
+  // A field that is not a {Name, Value, Options} tuple is not understood. That stops the index, as it
+  // does for a single update, and no reply is sent.
+  def malformedField = {
+    for {
+      dir    <- freshIndexDir
+      index  <- startIndex(defaultConfig, standardAnalyzer, dir)
+      _      <- ZIO.debug("The log message about 'update_batch' crashing the index below is expected ----vvvv")
+      result <- callIndex(index, ('update_batch, List(('update, "a", List(("f", "x")))), 1))
+      _      <- assertNotAlive(index.id)
+    } yield assertTrue(result.isEmpty)
+  }
+
+  // Lucene 4.6 refuses a doc values field that is given two values, so this document stops the index
+  // partway through the batch. That sends no reply, and what the earlier operations put in the writer
+  // is rolled back with the index. Opened again, it holds none of the batch and the sequence has not
+  // moved. (The Lucene 10 type factory keeps the last value instead, so this test is not for that branch.)
+  def failurePartway = {
+    val twice = ('update, "b", List(("f", 1.0, List(("facet", true))), ("f", 2.0, List(("facet", true)))))
+    val ops   = List(('update, "a", List(("f", "x", List()))), twice, ('update, "c", List(("f", "x", List()))))
+    for {
+      dir    <- freshIndexDir
+      index  <- startIndex(defaultConfig, standardAnalyzer, dir)
+      _      <- ZIO.debug("The log message about 'update_batch' crashing the index below is expected ----vvvv")
+      result <- callIndex(index, ('update_batch, ops, 5))
+      _      <- assertNotAlive(index.id)
+      again  <- startIndex(defaultConfig, standardAnalyzer, dir)
+      hitsA  <- totalHits(again, "_id:a")
+      hitsC  <- totalHits(again, "_id:c")
+      seq    <- pendingSeq(again)
+      _      <- stopIndex(again)
+    } yield assertTrue(result.isEmpty, hitsA == 0, hitsC == 0, seq < 5L)
+  }
+
   val standardAnalyzer = AnalyzerOptions.fromAnalyzerName("standard")
 
   val indexSuite: Spec[Any, Throwable] = {
@@ -450,6 +562,57 @@ class IndexServiceSpec extends JUnitRunnableSpec {
             idle_check_interval_secs = 2
           )
         )
+      },
+      test("apply the operations in a batch in order") {
+        batchApplied(
+          List(
+            ('update, "a", List(("f", "x", List()))),
+            ('update, "b", List(("f", "x", List()))),
+            ('delete, "a"),
+            ('update, "c", List(("f", "x", List()))),
+            ('update, "a", List(("f", "y", List())))
+          ),
+          List("a", "b", "c")
+        )
+      },
+      test("apply a delete in a batch") {
+        batchApplied(
+          List(('update, "a", List(("f", "x", List()))), ('update, "b", List(("f", "x", List()))), ('delete, "a")),
+          List("b")
+        )
+      },
+      test("apply the same batch again and leave the index as it was") {
+        batchApplied(
+          List(
+            ('update, "a", List(("f", "x", List()))),
+            ('update, "b", List(("f", "x", List()))),
+            ('delete, "a"),
+            ('update, "c", List(("f", "x", List())))
+          ),
+          List("b", "c"),
+          times = 2
+        )
+      },
+      test("move the pending sequence forward only with an applied batch") {
+        batchSeq
+      },
+      test("apply an empty batch") {
+        batchApplied(List(), List())
+      },
+      test("answer a batch holding something else with an error and stay up") {
+        unsupportedCall(('update_batch, List(('update, "a", List(("f", "x", List()))), ('commit, 1)), 1))
+      },
+      test("roll back a batch when an operation stops the index partway through") {
+        failurePartway
+      },
+      test("stop the index for a field it cannot read, as for a single update") {
+        malformedField
+      },
+      test("answer a batch without a sequence with an error and stay up") {
+        unsupportedCall(('update_batch, List(('update, "a", List(("f", "x", List()))))))
+      },
+      test("answer an unknown call with an error and stay up") {
+        unsupportedCall(('no_such_call, 1))
       },
       test("perform basic queries") {
         isSearchable("foo", "foo", standardAnalyzer)

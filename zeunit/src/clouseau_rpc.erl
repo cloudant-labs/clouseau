@@ -2,7 +2,7 @@
 -export([open_index/3]).
 -export([await/2, commit/2, get_update_seq/1, info/1, search/2]).
 -export([group1/7, group2/2]).
--export([delete/2, update/3, cleanup/1, cleanup/2, rename/1]).
+-export([delete/2, update/3, update_batch/3, cleanup/1, cleanup/2, rename/1]).
 -export([analyze/2, version/0, disk_size/1]).
 -export([set_purge_seq/2, get_purge_seq/1, get_root_dir/0]).
 
@@ -60,6 +60,11 @@ delete(Ref, Id) ->
 
 update(Ref, Id, Fields) ->
     rpc(Ref, {update, Id, Fields}).
+
+%% Ops is a list of {update, Id, Fields} and {delete, Id}, applied in order.
+%% Seq is the update sequence the index may report once they are all in.
+update_batch(Ref, Ops, Seq) ->
+    rpc(Ref, {update_batch, Ops, Seq}).
 
 cleanup(DbName) ->
     gen_server:cast({cleanup, clouseau()}, {cleanup, DbName}).

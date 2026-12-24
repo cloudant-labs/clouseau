@@ -16,11 +16,14 @@ class TermReader // we could just have a reference to mailbox here
 // but we should not remove abstraction
 
 sealed trait ClouseauMessage
+
+// The operations that may appear in an update_batch call
+sealed trait ClouseauOp                                           extends ClouseauMessage
 case class CleanupDbMsg(dbName: String, activeSigs: List[String]) extends ClouseauMessage
 case class CleanupPathMsg(path: String)                           extends ClouseauMessage
 case class CloseLRUByPathMsg(path: String)                        extends ClouseauMessage
 case class CommitMsg(seq: Long)                                   extends ClouseauMessage
-case class DeleteDocMsg(id: String)                               extends ClouseauMessage
+case class DeleteDocMsg(id: String)                               extends ClouseauOp
 case class DiskSizeMsg(path: String)                              extends ClouseauMessage
 case class Group1Msg(query: String, field: String, refresh: Boolean, groupSort: Any, groupOffset: Int, groupLimit: Int)
     extends ClouseauMessage
@@ -30,7 +33,8 @@ case class RenamePathMsg(dbName: String)                       extends ClouseauM
 case class SearchRequest(options: Map[Symbol, Any])            extends ClouseauMessage
 case class SetPurgeSeqMsg(seq: Long)                           extends ClouseauMessage
 case class SetUpdateSeqMsg(seq: Long)                          extends ClouseauMessage
-case class UpdateDocMsg(id: String, doc: Document)             extends ClouseauMessage
+case class UpdateDocMsg(id: String, doc: Document)             extends ClouseauOp
+case class UpdateBatchMsg(ops: List[ClouseauOp], seq: Long)    extends ClouseauMessage
 
 object ClouseauTypeFactory extends TypeFactory {
   type T = ClouseauMessage
@@ -76,6 +80,16 @@ object ClouseauTypeFactory extends TypeFactory {
       case ETuple(EAtom("group2"), options: EList) => {
         Some(Group2Msg(options.map(adapter.toScala).asInstanceOf[List[(Symbol, Any)]].toMap))
       }
+      // A batch is {update_batch, Ops, Seq}: update and delete operations applied in order, and the update
+      // sequence the index may report once they are in. If anything in Ops is not an update or a delete
+      // the whole message is unparseable, so none of it is applied.
+      case ETuple(EAtom("update_batch"), ops: EList, seq: ENumber) =>
+        val parsed = ops.toList.map(parse)
+        if (parsed.forall(_.exists(_.isInstanceOf[ClouseauOp]))) {
+          seq.toLong.map(UpdateBatchMsg(parsed.collect { case Some(op: ClouseauOp) => op }, _))
+        } else {
+          None
+        }
       case ETuple(EAtom("update"), id: EBinary, fields: EList) => { // TODO verify maybe it should be EBinary(id)
         var doc = new Document()
         doc.add(new StringField("_id", id.asString, Store.YES))

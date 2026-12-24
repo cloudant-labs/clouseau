@@ -42,6 +42,43 @@ class ClouseauTypeFactorySpec extends JUnitRunnableSpec {
         for {
           event <- succeed(parse(ETuple(EAtom("wrong")))(adapter))
         } yield assertTrue(event.isEmpty)
+      },
+      test("update_batch of updates and deletes is parsed in order, with its sequence") {
+        val batch = ETuple(
+          EAtom("update_batch"),
+          EList(
+            ETuple(EAtom("delete"), EBinary("a")),
+            ETuple(EAtom("update"), EBinary("b"), EList()),
+            ETuple(EAtom("delete"), EBinary("c"))
+          ),
+          ENumber(7)
+        )
+        val (ids, seq) = parse(batch)(adapter) match {
+          case Some(UpdateBatchMsg(ops, seq)) =>
+            (ops.collect { case DeleteDocMsg(id) => id; case UpdateDocMsg(id, _) => id }, seq)
+          case _ => (Nil, -1L)
+        }
+        assertTrue(ids == List("a", "b", "c"), seq == 7L)
+      },
+      test("update_batch that does not hold only updates and deletes with a sequence is not parsed") {
+        val del = ETuple(EAtom("delete"), EBinary("a"))
+        val bad = List(
+          "no sequence"           -> ETuple(EAtom("update_batch"), EList(del)),
+          "sequence not a number" -> ETuple(EAtom("update_batch"), EList(del), EAtom("seven")),
+          "ops not a list"        -> ETuple(EAtom("update_batch"), EBinary("a"), ENumber(1)),
+          "ops improper list"     -> ETuple(EAtom("update_batch"), EListImproper(del, EAtom("b")), ENumber(1)),
+          "another call"          -> ETuple(
+            EAtom("update_batch"),
+            EList(del, ETuple(EAtom("commit"), ENumber(1))),
+            ENumber(1)
+          ),
+          "nested batch" -> ETuple(
+            EAtom("update_batch"),
+            EList(ETuple(EAtom("update_batch"), EList(del), ENumber(1))),
+            ENumber(2)
+          )
+        )
+        assertTrue(bad.filter { case (_, term) => parse(term)(adapter).isDefined }.map(_._1) == Nil)
       }
     )
   }

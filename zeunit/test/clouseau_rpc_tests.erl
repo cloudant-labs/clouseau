@@ -12,6 +12,7 @@ clouseau_rpc_without_docs_test_() ->
             ?TDEF_FEX(ioq, t_set_get_purge_seq),
             ?TDEF_FEX(ioq, t_delete),
             ?TDEF_FEX(ioq, t_commit),
+            ?TDEF_FEX(ioq, t_update_batch),
 
             ?TDEF_FEX(ioq, t_info),
             ?TDEF_FEX(ioq, t_search),
@@ -21,6 +22,7 @@ clouseau_rpc_without_docs_test_() ->
             ?TDEF_FEX(gen_server, t_set_get_purge_seq),
             ?TDEF_FEX(gen_server, t_delete),
             ?TDEF_FEX(gen_server, t_commit),
+            ?TDEF_FEX(gen_server, t_update_batch),
 
             ?TDEF_FEX(gen_server, t_info),
             ?TDEF_FEX(gen_server, t_search),
@@ -87,6 +89,27 @@ t_commit(_, IndexPid) ->
     NewCommitSeq = 1,
     Response = clouseau_rpc:commit(IndexPid, NewCommitSeq),
     ?assertEqual(ok, Response).
+
+t_update_batch(_, IndexPid) ->
+    Ops = [
+        {update, <<"a">>, [{<<"f">>, <<"x">>, []}]},
+        {update, <<"b">>, [{<<"f">>, <<"x">>, []}]},
+        {delete, <<"a">>}
+    ],
+    ?assertEqual(ok, clouseau_rpc:update_batch(IndexPid, Ops, 5)),
+    {ok, Info} = clouseau_rpc:info(IndexPid),
+    ?assertEqual(5, proplists:get_value(pending_seq, Info)),
+
+    % The sequence does not go backwards
+    ?assertEqual(ok, clouseau_rpc:update_batch(IndexPid, Ops, 3)),
+    {ok, Info2} = clouseau_rpc:info(IndexPid),
+    ?assertEqual(5, proplists:get_value(pending_seq, Info2)),
+
+    % A batch that holds anything else is refused and the index stays up
+    Bad = [{update, <<"c">>, []}, {commit, 9}],
+    ?assertEqual({error, unsupported_call}, clouseau_rpc:update_batch(IndexPid, Bad, 9)),
+    {ok, Info3} = clouseau_rpc:info(IndexPid),
+    ?assertEqual(5, proplists:get_value(pending_seq, Info3)).
 
 t_info(_, IndexPid) ->
     {ok, Info} = clouseau_rpc:info(IndexPid),

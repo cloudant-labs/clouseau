@@ -104,6 +104,7 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
   val searchTimer = metrics.timer("searches")
   val updateTimer = metrics.timer("updates")
   val deleteTimer = metrics.timer("deletes")
+  val updateBatchTimer = metrics.timer("update_batches")
   val commitTimer = metrics.timer("commits")
 
   val parSearchTimeOutCount = metrics.counter("partition_search.timeout.count")
@@ -197,15 +198,22 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       ('ok, purgeSeq)
     case UpdateDocMsg(id: String, doc: Document) =>
       logger.debug(prefix_name("Updating %s".format(id)))
-      updateTimer.time {
-        ctx.args.writer.updateDocument(new Term("_id", id), doc)
+      applyUpdate(id, doc)
+      'ok
+    case UpdateBatchMsg(ops, seq) =>
+      updateBatchTimer.time {
+        ops.foreach {
+          case UpdateDocMsg(id, doc) => applyUpdate(id, doc)
+          case DeleteDocMsg(id)      => applyDelete(id)
+        }
       }
+      // Only after every operation is in, and never backwards, so a commit cannot record a
+      // sequence that is ahead of the documents.
+      if (seq > pendingSeq) pendingSeq = seq
       'ok
     case DeleteDocMsg(id: String) =>
       logger.debug(prefix_name("Deleting %s".format(id)))
-      deleteTimer.time {
-        ctx.args.writer.deleteDocuments(new Term("_id", id))
-      }
+      applyDelete(id)
       'ok
     case CommitMsg(commitSeq: Long) => // deprecated
       pendingSeq = commitSeq
@@ -228,7 +236,24 @@ class IndexService(ctx: ServiceContext[IndexServiceArgs])(implicit adapter: Adap
       ('ok, getInfo)
     case ('create_snapshot, snapshotDir: String) =>
       createSnapshot(snapshotDir)
+    // Do not stop the index for a call that was not understood. The call can be very large, so only
+    // the start of it is logged.
+    case other =>
+      logger.warn(prefix_name("Unsupported call %.200s".format(other)))
+      ('error, 'unsupported_call)
   }
+
+  // Timed here, and not around the batch, so the update and delete metrics mean the same for batches
+  // as for single calls. The whole call is timed by updateBatchTimer.
+  private def applyUpdate(id: String, doc: Document): Unit =
+    updateTimer.time {
+      ctx.args.writer.updateDocument(new Term("_id", id), doc)
+    }
+
+  private def applyDelete(id: String): Unit =
+    deleteTimer.time {
+      ctx.args.writer.deleteDocuments(new Term("_id", id))
+    }
 
   override def handleCast(msg: Any) = msg match {
     case ('merge, maxNumSegments: Int) =>
