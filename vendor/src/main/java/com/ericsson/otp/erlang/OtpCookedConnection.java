@@ -286,9 +286,8 @@ public class OtpCookedConnection extends AbstractConnection {
     }
 
     /*
-     * Not synchronized: Links does its own locking. OtpMbox calls this holding
-     * the mailbox monitor, while breakLinks() takes the mailbox monitor holding
-     * this connection's, so taking the connection's here can deadlock.
+     * Not synchronized: Links does its own locking, and taking the connection's
+     * monitor would make the caller wait for any send in progress.
      */
     void node_link(OtpErlangPid local, OtpErlangPid remote, boolean add)
     {
@@ -326,9 +325,13 @@ public class OtpCookedConnection extends AbstractConnection {
 
     /*
      * When the connection fails - send exit to all local pids with links
-     * through this connection
+     * through this connection.
+     *
+     * Not synchronized: delivering takes the mailbox monitor, and a thread in
+     * OtpMbox.link() has that while it waits for this connection's. clearLinks()
+     * hands each link to one caller only.
      */
-    synchronized void breakLinks() {
+    void breakLinks() {
         if (links != null) {
             final Link[] l = links.clearLinks();
 
@@ -346,9 +349,12 @@ public class OtpCookedConnection extends AbstractConnection {
 
     /*
      * When the connection fails - send MonitorExit events to all local pids with monitors
-     * through this connection
+     * through this connection.
+     *
+     * Not synchronized, like breakLinks(): delivering runs the mailbox's
+     * listeners, which may block.
      */
-    synchronized void clearMonitors() {
+    void clearMonitors() {
         /*
          * We iterate through the monitors until there are no more monitors left.
          * This is done to account for the case when new monitors are added while
@@ -359,8 +365,10 @@ public class OtpCookedConnection extends AbstractConnection {
                 for (var entry : monitors.entrySet()) {
                     final OtpErlangRef ref = entry.getKey();
                     final OtpMsg monitorExitMsg = entry.getValue();
-                    self.deliver(monitorExitMsg);
-                    monitors.remove(ref);
+                    // close() can run on two threads at once: deliver it once
+                    if (monitors.remove(ref) != null) {
+                        self.deliver(monitorExitMsg);
+                    }
                 }
             }
         }
