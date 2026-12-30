@@ -42,7 +42,7 @@ final case class Deleting(
   deferredOpens: Option[(AnalyzerOptions, List[((Pid, Any), Pid)])]
 ) extends Pending
 
-class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service(ctx) with Instrumented {
+class IndexManagerService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service with Instrumented {
 
   private def isProcessAlive(pid: Pid): Boolean = {
     adapter.ctx match {

@@ -29,17 +29,17 @@ class SNode(val metricsRegistry: ScalangMeterRegistry, val logLevel: LogLevel)(i
   type Mailbox = Process
 
   /// spawnService is overridden by ClouseauNode
-  def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](builder: ActorBuilder.Sealed[TS])(implicit
+  def spawnService[TS <: Service & Actor: Tag, A <: Product](builder: ActorBuilder.Sealed[TS])(implicit
     adapter: Adapter
   ): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
-  def spawnService[TS <: Service[A] & Actor: Tag, A <: Product](
+  def spawnService[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
   )(implicit adapter: Adapter): Result[Node.Error, AddressableActor[TS, ProcessContext]] = ???
-  def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
+  def spawnServiceZIO[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS]
   ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???
-  def spawnServiceZIO[TS <: Service[A] & Actor: Tag, A <: Product](
+  def spawnServiceZIO[TS <: Service & Actor: Tag, A <: Product](
     builder: ActorBuilder.Sealed[TS],
     reentrant: Boolean
   ): ZIO[EngineWorker & Node & ActorFactory, Node.Error, AddressableActor[_, _]] = ???

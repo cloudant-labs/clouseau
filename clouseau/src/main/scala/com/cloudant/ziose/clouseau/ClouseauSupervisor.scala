@@ -38,7 +38,7 @@ case class ClouseauSupervisor(
     var init: Option[Pid] = None,
     var rex: Option[Pid] = None
   )(implicit adapter: Adapter)
-    extends Service(ctx) {
+    extends Service {
   val TERMINATION_TIMEOUT = Duration.fromSeconds(3)
   val logger = LoggerFactory.getLogger("clouseau.supervisor")
 
@@ -64,7 +64,7 @@ case class ClouseauSupervisor(
     } yield ActorResult.Continue()).provideEnvironment(cnode.runtime.environment)
   }
 
-  private def spawnMonitorZIO[TS <: Service[A] with Actor: Tag, A <: Product](
+  private def spawnMonitorZIO[TS <: Service with Actor: Tag, A <: Product](
     cnode: ClouseauNode,
     regName: Symbol,
     builder: ActorBuilder.Sealed[TS]
@@ -166,7 +166,7 @@ case class ClouseauSupervisor(
     val pid     = monitored.asInstanceOf[Pid]
     val cnode   = adapter.node.asInstanceOf[ClouseauNode]
     val noneCtx = new ServiceContext[None.type] { val args = None }
-    def respawn[TS <: Service[A] with Actor: Tag, A <: Product](
+    def respawn[TS <: Service with Actor: Tag, A <: Product](
       regName: Symbol,
       builder: ActorBuilder.Sealed[TS]
     ): ZIO[Node with EngineWorker, Throwable, Unit] =

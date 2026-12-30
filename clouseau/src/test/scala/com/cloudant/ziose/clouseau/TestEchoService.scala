@@ -16,7 +16,7 @@ import java.util.stream.Collectors
 import scala.collection.JavaConverters._
 import zio._
 
-class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service(ctx) {
+class TestEchoService(ctx: ServiceContext[Configuration])(implicit adapter: Adapter) extends Service {
   val isTest                                    = true
   var throwFromTerminate: Option[(Pid, String)] = None
   var exitFromTerminate: Option[(Pid, Any)]     = None

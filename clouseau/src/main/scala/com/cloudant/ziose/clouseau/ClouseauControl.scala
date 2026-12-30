@@ -3,7 +3,6 @@ package com.cloudant.ziose.clouseau
 import com.cloudant.ziose.{core, scalang}
 import core.{Address, Codec, ProcessInfo, EngineWorker, ActorMeterInfo}
 import scalang.{Adapter, Pid}
-import com.cloudant.ziose.otp.OTPProcessContext
 import com.cloudant.ziose.scalang.Service
 
 class ClouseauControl[F <: scalang.TypeFactory](worker: EngineWorker, factory: F) {
